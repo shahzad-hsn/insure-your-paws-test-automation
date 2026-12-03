@@ -1,0 +1,17 @@
+{
+  "directDebit": {
+    "monthlyPaymentDay": "15th",
+    "sandboxBank": "Success Bank",
+    "billingDetails": {
+      "email": "john.smith@test.com",
+      "addressLine1": "Buckingham Palace",
+      "city": "London",
+      "postcode": "SW1A 1AA",
+      "country": "United Kingdom"
+    },
+    "bankAccount": {
+      "sortCode": "200000",
+      "accountNumber": "55779911"
+    }
+  }
+}

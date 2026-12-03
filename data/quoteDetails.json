@@ -1,0 +1,22 @@
+{
+  "singlePetQuote": {
+    "vetFees": "12000",
+    "excess": "100",
+    "billShare": "10",
+    "optionalExtras": ["Find My Pet"]
+  },
+  "multiPetQuotes": [
+    {
+      "vetFees": "11000",
+      "excess": "300",
+      "billShare": "10",
+      "optionalExtras": ["Find My Pet"]
+    },
+    {
+      "vetFees": "11000",
+      "excess": "100",
+      "billShare": "0",
+      "optionalExtras": ["Saying Goodbye"]
+    }
+  ]
+}

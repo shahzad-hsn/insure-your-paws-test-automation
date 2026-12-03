@@ -1,52 +1,89 @@
 import { defineConfig } from '@playwright/test';
 import dotenv from 'dotenv';
+import { Status } from 'allure-js-commons';
 
 dotenv.config({ quiet: true });
 
 const isCI = !!process.env.CI;
+const baseURL = process.env.BASE_URL || 'https://staging.insureyourpaws.co.uk/';
+const environment = process.env.TEST_ENV || (baseURL.includes('uat') ? 'uat' : 'staging');
 
 export default defineConfig({
-  timeout: 120000,
+  timeout: 300000,
   expect: {
     timeout: 20000,
   },
   testDir: './tests',
   fullyParallel: true,
   forbidOnly: isCI,
-  retries: isCI ? 2 : 2,
-  workers: isCI ? 2 : 2,
+  retries: 1,
+  workers: isCI ? 2 : 1,
   grep: process.env.GREP ? new RegExp(process.env.GREP) : undefined,
   reporter: [
-    ['html', { open: 'never' }],
     ['list'],
-    ['allure-playwright', {
-      resultsDir: 'allure-results',
-      detail: true,
-      suiteTitle: true,
-    }],
+    ['html', { open: 'never' }],
+    [
+      'allure-playwright',
+      {
+        resultsDir: 'allure-results',
+        detail: false,
+        suiteTitle: false,
+        globalLabels: {
+          framework: 'Playwright',
+          language: 'TypeScript',
+          application: 'Insure Your Paws',
+        },
+        environmentInfo: {
+          Environment: environment,
+          'Base URL': baseURL,
+          Browser: isCI ? 'Chromium (Headless)' : 'Google Chrome',
+          'Node.js': process.version,
+          Platform: process.platform,
+        },
+        categories: [
+          {
+            name: 'GoCardless Sandbox Session Expired',
+            matchedStatuses: [Status.FAILED, Status.BROKEN],
+            messageRegex: '.*session has expired.*',
+          },
+          {
+            name: 'API / Network Failures',
+            matchedStatuses: [Status.FAILED, Status.BROKEN],
+            messageRegex: '.*(HTTP [45]\\d\\d|net::ERR_|waitForResponse).*',
+          },
+          {
+            name: 'Timeout / Loader Hang',
+            matchedStatuses: [Status.BROKEN, Status.FAILED],
+            messageRegex: '.*(Timeout|timed out|Loader).*',
+          },
+          {
+            name: 'Product / Assertion Defects',
+            matchedStatuses: [Status.FAILED],
+          },
+        ],
+      },
+    ],
     ...(isCI
       ? ([['junit', { outputFile: 'test-results/junit.xml' }]] as const)
       : []),
   ],
   use: {
-    headless: isCI ? true : false,
+    headless: isCI,
     actionTimeout: 15000,
     navigationTimeout: 30000,
-    // Fixed desktop viewport: in headless mode there is no OS window, so a
-    // null viewport would fall back to 800x600 and render the MOBILE layout
-    // (hamburger menu), breaking desktop-navigation tests.
     viewport: { width: 1440, height: 900 },
-    baseURL: process.env.BASE_URL || 'https://staging.insureyourpaws.co.uk/',
-    httpCredentials: {
-      username: process.env.HTTP_USERNAME || '',
-      password: process.env.HTTP_PASSWORD || '',
-    },
-    trace: 'on-first-retry',
+    baseURL,
+    ...(process.env.HTTP_USERNAME
+      ? {
+          httpCredentials: {
+            username: process.env.HTTP_USERNAME,
+            password: process.env.HTTP_PASSWORD || '',
+          },
+        }
+      : {}),
+    trace: 'retain-on-failure',
     testIdAttribute: 'data-id',
-    // Exactly one full-page screenshot per test (taken at the end); full page
-    // because failures often involve elements below the fold that a
-    // viewport-only capture crops out. Videos are kept for failed tests only.
-    screenshot: { mode: 'on', fullPage: true },
+    screenshot: { mode: 'only-on-failure', fullPage: true },
     video: 'retain-on-failure',
   },
   projects: [
@@ -69,7 +106,7 @@ function browserProjectUse(ci: boolean) {
       browserName: 'chromium' as const,
       viewport: { width: 1440, height: 900 },
       launchOptions: {
-        args: ['--disable-web-security', '--disable-features=VizDisplayCompositor'],
+        args: ['--disable-features=VizDisplayCompositor'],
       },
     };
   }
@@ -77,11 +114,7 @@ function browserProjectUse(ci: boolean) {
     channel: 'chrome' as const,
     viewport: null,
     launchOptions: {
-      args: [
-        '--start-maximized',
-        '--disable-web-security',
-        '--disable-features=VizDisplayCompositor',
-      ],
+      args: ['--start-maximized', '--disable-features=VizDisplayCompositor'],
     },
   };
 }

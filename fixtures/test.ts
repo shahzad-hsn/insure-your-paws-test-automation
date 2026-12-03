@@ -4,10 +4,9 @@ import { PetDetailsPage } from '../pages/PetDetailsPage';
 import { QuotePage } from '../pages/QuotePage';
 import { SummaryPage } from '../pages/SummaryPage';
 import { PaymentPage } from '../pages/PaymentPage';
-import { ContactPage } from '../pages/ContactPage';
-import { ContentPage } from '../pages/ContentPage';
-import { BasePage } from '../pages/BasePage';
 import { JourneyHelper } from '../helpers/journey';
+import { DirectDebitFlow } from '../helpers/directDebitFlow';
+import { attachFailureDiagnostics } from '../helpers/reporting';
 
 type TestFixtures = {
   homePage: HomePage;
@@ -15,10 +14,9 @@ type TestFixtures = {
   quotePage: QuotePage;
   summaryPage: SummaryPage;
   paymentPage: PaymentPage;
-  contactPage: ContactPage;
-  contentPage: ContentPage;
-  basePage: BasePage;
   journey: JourneyHelper;
+  directDebitFlow: DirectDebitFlow;
+  _diagnosticsHook: void;
 };
 
 export const test = base.extend<TestFixtures>({
@@ -37,20 +35,29 @@ export const test = base.extend<TestFixtures>({
   paymentPage: async ({ page }, use) => {
     await use(new PaymentPage(page));
   },
-  contactPage: async ({ page }, use) => {
-    await use(new ContactPage(page));
+  journey: async ({ homePage, petDetailsPage, quotePage, summaryPage, paymentPage }, use) => {
+    await use(new JourneyHelper(homePage, petDetailsPage, quotePage, summaryPage, paymentPage));
   },
-  contentPage: async ({ page }, use) => {
-    await use(new ContentPage(page));
+  directDebitFlow: async ({ paymentPage }, use) => {
+    await use(new DirectDebitFlow(paymentPage));
   },
-  basePage: async ({ page }, use) => {
-    await use(new BasePage(page));
-  },
-  journey: async ({ page, homePage, petDetailsPage, quotePage, summaryPage, paymentPage }, use) => {
-    await use(
-      new JourneyHelper(page, homePage, petDetailsPage, quotePage, summaryPage, paymentPage),
-    );
-  },
+  _diagnosticsHook: [
+    async ({ page }, use, testInfo) => {
+      const consoleErrors: string[] = [];
+      const onConsole = (msg: { type: () => string; text: () => string }) => {
+        if (msg.type() === 'error') {
+          consoleErrors.push(msg.text());
+        }
+      };
+      page.on('console', onConsole);
+
+      await use();
+
+      page.off('console', onConsole);
+      await attachFailureDiagnostics(page, testInfo, consoleErrors);
+    },
+    { auto: true },
+  ],
 });
 
 export { expect };

@@ -1,15 +1,19 @@
-import type { Page } from '@playwright/test';
+import { expect } from '@playwright/test';
+import { attachJson, step } from './reporting';
 import { HomePage } from '../pages/HomePage';
 import { PetDetailsPage } from '../pages/PetDetailsPage';
 import { QuotePage } from '../pages/QuotePage';
 import { SummaryPage } from '../pages/SummaryPage';
 import { PaymentPage } from '../pages/PaymentPage';
-import type { PetScenario, UserScenario } from '../types/petsData';
+import type { PetScenario, QuoteScenario, UserScenario } from '../types/testData';
 
-/** Shared navigation helpers — single place for journey setup used across specs. */
+/**
+ * High-level journey orchestrator combining page objects with Allure steps
+ * for both single-pet (`PetScenario`) and data-driven multi-pet (`PetScenario[]`) flows,
+ * including dynamic Quote cover & optional extras customisation.
+ */
 export class JourneyHelper {
   constructor(
-    private readonly page: Page,
     private readonly homePage: HomePage,
     private readonly petDetailsPage: PetDetailsPage,
     private readonly quotePage: QuotePage,
@@ -17,98 +21,114 @@ export class JourneyHelper {
     private readonly paymentPage: PaymentPage,
   ) {}
 
-  async openHomeWithCookiesDismissed(): Promise<void> {
-    await this.homePage.goto();
-    await this.homePage.rejectCookies();
+  async startQuoteJourney(): Promise<void> {
+    await step('Open homepage and start quote journey', async () => {
+      await this.homePage.goto();
+      await this.homePage.clickStartQuote();
+      await this.petDetailsPage.verifyLoaded();
+    });
   }
 
-  async goToPetDetails(): Promise<void> {
-    await this.openHomeWithCookiesDismissed();
-    await this.homePage.clickStartQuote();
-    await this.petDetailsPage.verifyStepIndicatorActive();
-  }
-
-  async fillPetDetails(pet: PetScenario): Promise<void> {
-    const dob = pet.dob ?? this.petDetailsPage.getPastDate(pet.ageYears ?? 5);
-
-    await this.petDetailsPage.enterPetName(pet.name);
-    await this.petDetailsPage.selectPetType(pet.type);
-    await this.petDetailsPage.selectBreedType(pet.breedType, pet.breed);
-
-    if (pet.didntPay) {
-      await this.petDetailsPage.checkDidntPay();
-    } else if (pet.amount) {
-      await this.petDetailsPage.enterAmountPaid(pet.amount);
+  /**
+   * Populates 1..N pets dynamically based on the input (`PetScenario` or `PetScenario[]`),
+   * submits the form, and verifies all pets appear on the Quote step.
+   */
+  async completePetDetailsToQuote(petsInput: PetScenario | PetScenario[]): Promise<string[]> {
+    const pets = Array.isArray(petsInput) ? petsInput : [petsInput];
+    if (pets.length === 0) {
+      throw new Error('completePetDetailsToQuote requires at least one pet scenario.');
     }
 
-    await this.petDetailsPage.selectPetGender(pet.gender);
-    await this.petDetailsPage.selectNeutered(pet.neutered);
+    await this.startQuoteJourney();
 
-    if (pet.address) {
-      await this.petDetailsPage.clickManualAddress();
-      await this.petDetailsPage.enterManualAddress(
-        pet.address.line1,
-        pet.address.line2 ?? '',
-        pet.address.town,
-        pet.address.county ?? '',
-        pet.address.postcode,
-      );
-    } else if (pet.postcode) {
-      await this.petDetailsPage.enterPostcode(pet.postcode);
+    for (const [index, pet] of pets.entries()) {
+      const stepLabel =
+        index === 0
+          ? `Fill Pet 1 details: "${pet.name}" (${pet.type}, ${pet.breedType})`
+          : `Click Add Pet and fill Pet ${index + 1} details: "${pet.name}" (${pet.type}, ${pet.breedType})`;
+
+      await step(stepLabel, async () => {
+        if (index > 0) {
+          await this.petDetailsPage.clickAddPet(index);
+        }
+        await this.petDetailsPage.fillPetDetails(pet, index);
+      });
     }
 
-    await this.petDetailsPage.enterDateOfBirth(dob.day, dob.month, dob.year);
-    await this.petDetailsPage.selectPolicyStartDate(pet.policyStart);
+    const petNames = pets.map((p) => p.name);
+
+    await step(`Submit ${pets.length} pet(s) and verify Quote step`, async () => {
+      await this.petDetailsPage.submitAndProceedToQuote();
+      await this.quotePage.verifyLoaded(petNames);
+    });
+
+    return petNames;
   }
 
-  async completePetDetailsToQuote(pet: PetScenario): Promise<void> {
-    await this.goToPetDetails();
-    await this.fillPetDetails(pet);
-    await this.petDetailsPage.clickGetQuote();
-    await this.quotePage.verifyStepIndicatorActive();
-  }
+  /**
+   * Dynamically customises Quote options (`Vet fees`, `Excess`, `Bill share`,
+   * `Optional extras`) for 1..N pets from data, verifies the repriced total,
+   * and verifies the total carries over to Summary.
+   */
+  async proceedThroughQuoteToSummary(
+    petNames: string[] = [],
+    quotesInput?: QuoteScenario | QuoteScenario[],
+  ): Promise<string> {
+    const initialMonthlyTotal = await this.quotePage.getMonthlyTotalText();
+    expect(initialMonthlyTotal).toMatch(/£[\d,]+\.\d{2}/);
 
-  async proceedQuoteToSummary(): Promise<void> {
-    await this.quotePage.clickNext();
-    await this.summaryPage.verifyStepIndicatorActive();
-  }
+    if (quotesInput) {
+      const quotes = Array.isArray(quotesInput) ? quotesInput : [quotesInput];
+      const count = Math.min(quotes.length, Math.max(petNames.length, 1));
 
-  /** Fills Your details + marketing + agreement on Summary (does not click Next). */
-  async fillSummaryDetails(user: UserScenario): Promise<void> {
-    await this.summaryPage.fillUserDetails(
-      user.firstName,
-      user.lastName,
-      user.email,
-      user.mobile,
-      user.dob.day,
-      user.dob.month,
-      user.dob.year,
-    );
-    if (user.marketing !== undefined) {
-      await this.summaryPage.selectMarketing(user.marketing);
-    } else {
-      await this.summaryPage.selectMarketing(false);
+      for (let index = 0; index < count; index++) {
+        const quote = quotes[index];
+        const petLabel = petNames[index] ? `"${petNames[index]}"` : `Pet ${index + 1}`;
+
+        await step(`Customise Quote cover & extras for ${petLabel}`, async () => {
+          await this.quotePage.customisePetQuote(quote, index, petNames[index]);
+        });
+      }
     }
-    await this.summaryPage.clickAgree();
+
+    let finalMonthlyTotal = '';
+    await step('Capture repriced Quote total and proceed to Summary', async () => {
+      finalMonthlyTotal = await this.quotePage.getMonthlyTotalText();
+      expect(finalMonthlyTotal).toMatch(/£[\d,]+\.\d{2}/);
+
+      await attachJson('Quote Repricing Summary', {
+        pets: petNames,
+        initialMonthlyTotal,
+        repricedMonthlyTotal: finalMonthlyTotal,
+        appliedQuotes: quotesInput ?? 'defaults',
+      });
+
+      await this.quotePage.proceedToSummary();
+      await this.summaryPage.verifyLoaded(petNames);
+
+      const summaryMonthlyTotal = await this.summaryPage.getTotalMonthlyPriceText();
+      expect(summaryMonthlyTotal).toBe(finalMonthlyTotal);
+    });
+
+    return finalMonthlyTotal;
   }
 
-  async fillSummaryAndProceedToPayment(user: UserScenario): Promise<void> {
-    await this.fillSummaryDetails(user);
-    await this.summaryPage.clickNext();
-    await this.paymentPage.verifyStepIndicatorActive();
+  async completeSummaryToPayment(user: UserScenario): Promise<void> {
+    await step(`Fill owner details (${user.email}) and proceed to Payment`, async () => {
+      await this.summaryPage.fillOwnerDetails(user);
+      await this.summaryPage.proceedToPayment();
+      await this.paymentPage.verifyLoaded();
+    });
   }
 
-  async completeToQuotePage(pet: PetScenario): Promise<void> {
-    await this.completePetDetailsToQuote(pet);
-  }
-
-  async completeToSummaryPage(pet: PetScenario): Promise<void> {
-    await this.completePetDetailsToQuote(pet);
-    await this.proceedQuoteToSummary();
-  }
-
-  async completeToPaymentPage(pet: PetScenario, user: UserScenario): Promise<void> {
-    await this.completeToSummaryPage(pet);
-    await this.fillSummaryAndProceedToPayment(user);
+  async reachPaymentStep(
+    petsInput: PetScenario | PetScenario[],
+    user: UserScenario,
+    quotesInput?: QuoteScenario | QuoteScenario[],
+  ): Promise<{ quotedMonthly: string; petNames: string[] }> {
+    const petNames = await this.completePetDetailsToQuote(petsInput);
+    const quotedMonthly = await this.proceedThroughQuoteToSummary(petNames, quotesInput);
+    await this.completeSummaryToPayment(user);
+    return { quotedMonthly, petNames };
   }
 }

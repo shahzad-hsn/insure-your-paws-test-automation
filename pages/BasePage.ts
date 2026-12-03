@@ -1,73 +1,299 @@
-import { Page, Locator, expect } from '@playwright/test';
+import { expect, type Locator, type Page, type Response } from '@playwright/test';
 
+export type JourneyStepName = 'Your pet' | 'Quote' | 'Summary' | 'Pay';
+
+export interface LoaderWaitOptions {
+  /** Maximum time to wait for a loader to finish disappearing once visible. */
+  timeout?: number;
+  /**
+   * Brief window (ms) to watch for a loader to appear after triggering an async
+   * action. Keep 0 when checking whether a loader is currently active.
+   */
+  appearTimeout?: number;
+}
+
+export interface ApiSyncOptions extends LoaderWaitOptions {
+  /** Predicate or URL regex/substring matching the expected backend call. */
+  urlPattern: string | RegExp;
+  /** HTTP method filter (defaults to any). */
+  method?: string;
+  /** Timeout for the backend API response (ms). */
+  apiTimeout?: number;
+  /** Whether a non-2xx response should throw immediately (defaults to true). */
+  assertOk?: boolean;
+}
+
+export interface NewTabOptions {
+  timeout?: number;
+  expectedUrl?: RegExp;
+}
+
+export interface ManagedTab {
+  page: Page;
+  close: () => Promise<void>;
+}
+
+/**
+ * Base page object providing:
+ * - Parameterized dynamic locator factories
+ * - Proper loader & progressbar synchronization (no blind 60s stalls or waitForTimeout)
+ * - API-synchronized action helpers
+ * - React-Select dynamic option selection
+ * - Safe multi-tab lifecycle management
+ */
 export class BasePage {
-  protected page: Page;
-  protected readonly loaderGif: Locator;
-  private readonly pageBody: Locator;
-  private readonly journeyStepNav: Locator;
-  private readonly rejectCookiesButton: Locator;
-  private readonly cookieDarkFilter: Locator;
+  readonly page: Page;
 
-  private static readonly APPLICATION_ERROR_TEXT = 'Unexpected Application Error';
+  private readonly loaderGif: Locator;
+  private readonly loaderDialog: Locator;
+  private readonly progressBar: Locator;
+  private readonly rejectCookiesButton: Locator;
+  private readonly cookieOverlay: Locator;
 
   constructor(page: Page) {
     this.page = page;
     this.loaderGif = page.getByAltText('LoaderGif');
-    this.pageBody = page.locator('body');
-    this.journeyStepNav = page.locator('.activeNav').first();
+    this.loaderDialog = page.getByRole('dialog').filter({ has: this.loaderGif });
+    this.progressBar = page.getByRole('progressbar');
     this.rejectCookiesButton = page.getByRole('button', { name: 'Reject All' });
-    this.cookieDarkFilter = page.locator('.onetrust-pc-dark-filter');
+    this.cookieOverlay = page.locator('#onetrust-consent-sdk, .onetrust-pc-dark-filter');
+  }
+
+  // ---------------------------------------------------------------------------
+  // Dynamic locator factories
+  // ---------------------------------------------------------------------------
+
+  protected activeStepIndicator(stepName: JourneyStepName): Locator {
+    return this.page.locator('button.activeNav').filter({ hasText: stepName });
+  }
+
+  protected heading(name: string | RegExp, exact = false): Locator {
+    return this.page.getByRole('heading', { name, exact });
+  }
+
+  protected button(name: string | RegExp, exact = false): Locator {
+    return this.page.getByRole('button', { name, exact });
+  }
+
+  protected reactSelectContainer(hiddenInputName: string): Locator {
+    return this.page.locator('[class*="-container"]', {
+      has: this.page.locator(`input[name="${hiddenInputName}"]`),
+    });
+  }
+
+  protected reactSelectControl(hiddenInputName: string): Locator {
+    return this.reactSelectContainer(hiddenInputName).locator('[class*="-control"]');
+  }
+
+  protected reactSelectListbox(): Locator {
+    return this.page.getByRole('listbox').first();
+  }
+
+  protected reactSelectOption(option: string | RegExp | number): Locator {
+    const options = this.page.getByRole('option');
+    if (typeof option === 'number') {
+      return options.nth(option);
+    }
+    return options.filter({ hasText: option }).first();
+  }
+
+  // ---------------------------------------------------------------------------
+  // Navigation & Step Verification
+  // ---------------------------------------------------------------------------
+
+  async navigate(path: string): Promise<void> {
+    await this.page.goto(path, { waitUntil: 'domcontentloaded' });
+    await this.waitForLoadersToSettle();
+  }
+
+  async verifyActiveStep(stepName: JourneyStepName, urlPattern?: RegExp): Promise<void> {
+    if (urlPattern) {
+      await expect(this.page).toHaveURL(urlPattern);
+    }
+    await expect(this.activeStepIndicator(stepName)).toBeVisible();
+  }
+
+  async verifyNoApplicationError(): Promise<void> {
+    await expect(this.page.locator('body')).not.toContainText('Unexpected Application Error');
+  }
+
+  // ---------------------------------------------------------------------------
+  // Loader & API Synchronization (Zero fixed sleeps)
+  // ---------------------------------------------------------------------------
+
+  /**
+   * Waits for any active blocking loader dialog (`LoaderGif`) or `progressbar`
+   * to finish. If `appearTimeout > 0`, briefly watches for a loader triggered by
+   * a preceding action without ever hanging when none appears.
+   */
+  async waitForLoadersToSettle(options: LoaderWaitOptions = {}): Promise<void> {
+    const timeout = options.timeout ?? 90000;
+    const appearTimeout = options.appearTimeout ?? 0;
+
+    if (appearTimeout > 0) {
+      await Promise.race([
+        this.loaderDialog.first().waitFor({ state: 'visible', timeout: appearTimeout }),
+        this.loaderGif.first().waitFor({ state: 'visible', timeout: appearTimeout }),
+        this.progressBar.first().waitFor({ state: 'visible', timeout: appearTimeout }),
+      ]).catch(() => undefined);
+    }
+
+    const activeLoaders = [this.loaderDialog, this.loaderGif, this.progressBar];
+    for (const loader of activeLoaders) {
+      const count = await loader.count();
+      for (let i = 0; i < count; i++) {
+        const instance = loader.nth(i);
+        if (await instance.isVisible().catch(() => false)) {
+          await expect(instance).toBeHidden({ timeout });
+        }
+      }
+    }
   }
 
   /**
-   * Locator factory for the journey step indicator ("Your pet", "Quote",
-   * "Summary", "Pay"). Centralised here because every journey page object
-   * needs its own step plus its neighbours' for navigation assertions.
+   * Executes an action while concurrently awaiting the triggered backend API
+   * response and waiting for any UI loader overlay to settle.
    */
-  protected journeyStepIndicator(stepName: string): Locator {
-    return this.page.locator('.activeNav').filter({ hasText: stepName });
+  async runWithApiAndLoader(
+    action: () => Promise<void>,
+    sync: ApiSyncOptions,
+  ): Promise<Response> {
+    const apiTimeout = sync.apiTimeout ?? 90000;
+    const assertOk = sync.assertOk ?? true;
+    const methodUpper = sync.method?.toUpperCase();
+
+    const responsePromise = this.page.waitForResponse(
+      (res) => {
+        const url = res.url();
+        const urlMatches =
+          typeof sync.urlPattern === 'string'
+            ? url.toLowerCase().includes(sync.urlPattern.toLowerCase())
+            : sync.urlPattern.test(url);
+        const methodMatches = !methodUpper || res.request().method().toUpperCase() === methodUpper;
+        return urlMatches && methodMatches;
+      },
+      { timeout: apiTimeout },
+    );
+
+    const [, response] = await Promise.all([action(), responsePromise]);
+
+    if (assertOk && !response.ok()) {
+      const bodyPreview = await response.text().catch(() => '');
+      throw new Error(
+        `API ${response.request().method()} ${response.url()} failed with HTTP ${response.status()}: ${bodyPreview.slice(0, 300)}`,
+      );
+    }
+
+    await this.waitForLoadersToSettle({
+      timeout: sync.timeout ?? 60000,
+      appearTimeout: sync.appearTimeout ?? 1000,
+    });
+
+    return response;
   }
 
-  async waitForLoaderToDisappear() {
-    // 60s cap: slow staging operations (repricing, GoCardless billing request
-    // creation) regularly keep the loader up well past 30s.
-    if (await this.loaderGif.isVisible().catch(() => false)) {
-      await expect(this.loaderGif).not.toBeVisible({ timeout: 60000 });
-      return;
+  // ---------------------------------------------------------------------------
+  // Dynamic UI Controls
+  // ---------------------------------------------------------------------------
+
+  async selectReactSelectOption(
+    hiddenInputName: string,
+    option: string | RegExp | number = 0,
+  ): Promise<string> {
+    const control = this.reactSelectControl(hiddenInputName);
+    await expect(control).toBeVisible();
+    await control.click();
+
+    await expect(this.reactSelectListbox()).toBeVisible();
+    const targetOption = this.reactSelectOption(option);
+    await expect(targetOption).toBeVisible();
+
+    const selectedText = ((await targetOption.textContent()) ?? '').trim();
+    await targetOption.click();
+
+    if (selectedText) {
+      await expect(control).toContainText(selectedText);
     }
+    return selectedText;
+  }
+
+  async dismissCookieConsentIfPresent(): Promise<void> {
+    const rejectVisible = await this.rejectCookiesButton.isVisible().catch(() => false);
+    if (rejectVisible) {
+      await this.rejectCookiesButton.click().catch(() => undefined);
+    }
+
+    const overlayCount = await this.cookieOverlay.count();
+    if (overlayCount > 0) {
+      await this.page.evaluate(() => {
+        document.getElementById('onetrust-consent-sdk')?.remove();
+        document.querySelector('.onetrust-pc-dark-filter')?.remove();
+      });
+      await expect(this.cookieOverlay).toHaveCount(0);
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Multi-Tab Lifecycle Handling
+  // ---------------------------------------------------------------------------
+
+  /**
+   * Registers the browser context's `page` event BEFORE executing `triggerAction`,
+   * waits for the newly opened tab to finish DOM load, validates optional URL,
+   * and returns a managed tab handle with an explicit `close()` helper.
+   */
+  async openNewTab(
+    triggerAction: () => Promise<void>,
+    options: NewTabOptions = {},
+  ): Promise<ManagedTab> {
+    const timeout = options.timeout ?? 30000;
+    const context = this.page.context();
+    const newPagePromise = context.waitForEvent('page', { timeout });
+
+    await triggerAction();
+
+    const newTab = await newPagePromise;
+    await newTab.waitForLoadState('domcontentloaded', { timeout });
+    await newTab.bringToFront().catch(() => undefined);
+
+    if (options.expectedUrl) {
+      await expect(newTab).toHaveURL(options.expectedUrl, { timeout });
+    }
+
+    return {
+      page: newTab,
+      close: async () => {
+        if (!newTab.isClosed()) {
+          await newTab.close().catch(() => undefined);
+        }
+        if (!this.page.isClosed()) {
+          await this.page.bringToFront().catch(() => undefined);
+        }
+      },
+    };
+  }
+
+  /**
+   * Executes `handler` against a newly opened tab and guarantees cleanup back
+   * to the parent tab even if an assertion inside the tab fails.
+   */
+  async withNewTab<T>(
+    triggerAction: () => Promise<void>,
+    handler: (tab: Page) => Promise<T>,
+    options: NewTabOptions = {},
+  ): Promise<T> {
+    const managed = await this.openNewTab(triggerAction, options);
     try {
-      await this.loaderGif.waitFor({ state: 'visible', timeout: 3000 });
-      await expect(this.loaderGif).not.toBeVisible({ timeout: 60000 });
-    } catch {
-      // Loader never appeared — page is already ready.
+      return await handler(managed.page);
+    } finally {
+      await managed.close();
     }
   }
 
-  async navigate(url: string) {
-    // Wait for DOMContentLoaded rather than the full 'load' event: this site
-    // pulls in heavy third-party assets/trackers that can keep 'load' pending
-    // well past 30s under load, causing spurious navigation timeouts. The DOM
-    // is interactive far earlier, and subsequent steps wait on their own
-    // elements, so this is both faster and more reliable.
-    await this.page.goto(url, { waitUntil: 'domcontentloaded' });
-  }
+  // ---------------------------------------------------------------------------
+  // Date Utility
+  // ---------------------------------------------------------------------------
 
-  /** The SPA renders a client-side error boundary instead of a page when a route fails. */
-  async verifyNoApplicationError() {
-    await expect(this.pageBody).not.toContainText(BasePage.APPLICATION_ERROR_TEXT);
-  }
-
-  /** Verifies the journey step navigation is rendered (the user is inside the funnel, whatever the step). */
-  async verifyJourneyStepNavVisible() {
-    await expect(this.journeyStepNav).toBeVisible({ timeout: 20000 });
-  }
-
-  async verifyUrlMatches(pattern: RegExp, timeout = 20000) {
-    await expect(this.page).toHaveURL(pattern, { timeout });
-  }
-
-  // Returns a date in the past relative to today as zero-padded day/month/year
-  // strings, so tests never rely on hard-coded (and eventually stale) dates.
   getPastDate(yearsAgo: number, monthsAgo = 0, daysAgo = 0): { day: string; month: string; year: string } {
     const date = new Date();
     date.setFullYear(date.getFullYear() - yearsAgo);
@@ -78,34 +304,5 @@ export class BasePage {
       month: String(date.getMonth() + 1).padStart(2, '0'),
       year: String(date.getFullYear()),
     };
-  }
-
-  async getTitle(): Promise<string> {
-    return await this.page.title();
-  }
-
-  async rejectCookies() {
-    try {
-      await this.rejectCookiesButton.waitFor({ state: 'visible', timeout: 8000 });
-      await this.rejectCookiesButton.click();
-    } catch {
-      // Banner not found or already dismissed
-    }
-    await this.dismissCookieOverlay();
-  }
-
-  /**
-   * Removes the OneTrust consent SDK and its click-blocking dark-filter overlay.
-   * OneTrust can inject/refresh this overlay late (especially under load), after
-   * rejectCookies() has already run, and the overlay then intercepts pointer
-   * events on the next click. This is idempotent and safe to call just before an
-   * interaction to guarantee the overlay can't swallow the click.
-   */
-  async dismissCookieOverlay() {
-    await this.page.evaluate(() => {
-      document.getElementById('onetrust-consent-sdk')?.remove();
-      document.querySelector('.onetrust-pc-dark-filter')?.remove();
-    });
-    await expect(this.cookieDarkFilter).toHaveCount(0);
   }
 }
