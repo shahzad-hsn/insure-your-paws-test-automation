@@ -1,10 +1,11 @@
 import { expect, type FrameLocator, type Locator, type Page } from '@playwright/test';
 import { BasePage } from './BasePage';
 import { attachJson } from '../helpers/reporting';
-import type { GoCardlessBillingDetails } from '../types/testData';
+import type { CardPaymentDetails, GoCardlessBillingDetails } from '../types/testData';
 
 export type PaymentFrequency = 'annual' | 'monthly';
 export type AnnualPaymentMethod = 'Card' | 'Direct Debit' | 'Pay by bank';
+export type BankAuthMode = 'direct-debit' | 'pay-by-bank';
 
 export class PaymentPage extends BasePage {
   private readonly pageHeading: Locator;
@@ -12,9 +13,22 @@ export class PaymentPage extends BasePage {
   private readonly monthlyDateHeading: Locator;
   private readonly paymentScheduleText: Locator;
 
+  // Annual Card Payment (BluePayments / Global Payments)
+  private readonly cardTakenTodayText: Locator;
+  private readonly cardNumberInput: Locator;
+  private readonly cardExpiryInput: Locator;
+  private readonly cardSecurityCodeInput: Locator;
+  private readonly cardholderNameInput: Locator;
+  private readonly cardPayNowButton: Locator;
+  private readonly cardErrorMessage: Locator;
+
+  // Annual Pay by Bank
+  private readonly payByBankInfoText: Locator;
+  private readonly payByBankPayNowButton: Locator;
+
   // GoCardless Drop-in cross-origin iframe (dynamic id, stable host match)
   private readonly gcFrame: FrameLocator;
-  private readonly gcSetupHeading: Locator;
+  private readonly gcActiveHeading: Locator;
   private readonly gcSessionExpiredHeading: Locator;
   private readonly gcEmailInput: Locator;
   private readonly gcCountrySelect: Locator;
@@ -55,10 +69,22 @@ export class PaymentPage extends BasePage {
     this.monthlyDateHeading = this.heading('Choose your monthly payment date:');
     this.paymentScheduleText = page.getByText(/An initial payment of/i);
 
+    this.cardTakenTodayText = page.getByText(/taken from your card today/i);
+    this.cardNumberInput = page.locator('#CardNumber');
+    this.cardExpiryInput = page.locator('#ExpiryDate');
+    this.cardSecurityCodeInput = page.locator('#CVV');
+    this.cardholderNameInput = page.locator('#CardHolderName');
+    this.cardPayNowButton = page.locator('#btnPayNow');
+    this.cardErrorMessage = page.locator('#bluePaymentsErrorMessage');
+
+    this.payByBankInfoText = page.getByText(/taken to your bank app to authenticate/i);
+    this.payByBankPayNowButton = this.button('Pay Now', true);
+
     this.gcFrame = page.frameLocator('iframe[src*="gocardless.com"]');
-    this.gcSetupHeading = this.gcFrame.getByRole('heading', {
-      name: /Set up (?:payments|a Direct Debit) with Insure Your Paws/i,
-    });
+    // Matches all GoCardless merchant flows: Monthly IBP+DD, Annual Mandate, and Annual Pay by Bank.
+    this.gcActiveHeading = this.gcFrame
+      .getByRole('heading', { level: 1 })
+      .filter({ hasText: /Insure Your Paws/i });
     this.gcSessionExpiredHeading = this.gcFrame.getByRole('heading', {
       name: /Your session has expired/i,
     });
@@ -120,7 +146,7 @@ export class PaymentPage extends BasePage {
   }
 
   // ---------------------------------------------------------------------------
-  // Step Verification & Frequency Selection
+  // Step Verification & Frequency / Method Selection
   // ---------------------------------------------------------------------------
 
   async verifyLoaded(): Promise<void> {
@@ -168,33 +194,113 @@ export class PaymentPage extends BasePage {
   async selectAnnualMethod(method: AnnualPaymentMethod): Promise<void> {
     const methodBtn = this.annualMethodButton(method);
     await expect(methodBtn).toBeVisible();
+
+    if (method === 'Card') {
+      await this.runWithApiAndLoader(
+        async () => {
+          await methodBtn.click();
+        },
+        {
+          urlPattern: /\/card\/payment\/initialize/i,
+          method: 'POST',
+          appearTimeout: 1500,
+        },
+      );
+      await this.verifyCardFormVisible();
+      return;
+    }
+
     await methodBtn.click();
 
     if (method === 'Direct Debit') {
       await expect(this.setupDirectDebitButton).toBeVisible();
       await expect(this.setupDirectDebitButton).toBeEnabled();
+    } else if (method === 'Pay by bank') {
+      await expect(this.payByBankInfoText).toBeVisible();
+      await expect(this.payByBankPayNowButton).toBeVisible();
+      await expect(this.payByBankPayNowButton).toBeEnabled();
     }
   }
 
   // ---------------------------------------------------------------------------
-  // GoCardless Drop-in Initialization (API + Iframe Synchronized)
+  // Annual Card Payment (BluePayments / Global Payments)
   // ---------------------------------------------------------------------------
 
-  /**
-   * Clicks "Set Up Direct Debit", awaits the corresponding backend payment API
-   * (`payment/process` for monthly or `payment/setup-direct-debit` for annual),
-   * attaches the Billing Request Flow ID to Allure, and waits for GoCardless
-   * Drop-in screen state.
-   */
+  async verifyCardFormVisible(): Promise<void> {
+    await expect(this.cardTakenTodayText).toBeVisible();
+    await expect(this.cardNumberInput).toBeVisible();
+    await expect(this.cardExpiryInput).toBeVisible();
+    await expect(this.cardSecurityCodeInput).toBeVisible();
+    await expect(this.cardholderNameInput).toBeVisible();
+    await expect(this.cardPayNowButton).toBeVisible();
+  }
+
+  /** Computes a future MM/YY expiry relative to today so test cards never expire. */
+  getFutureCardExpiry(monthsAhead = 6): string {
+    const date = new Date();
+    date.setMonth(date.getMonth() + monthsAhead);
+    const mm = String(date.getMonth() + 1).padStart(2, '0');
+    const yy = String(date.getFullYear()).slice(-2);
+    return `${mm}/${yy}`;
+  }
+
+  async fillCardDetails(card: CardPaymentDetails): Promise<string> {
+    const expiry = card.expiry ?? this.getFutureCardExpiry(card.expiryMonthsAhead ?? 6);
+
+    await this.cardNumberInput.fill(card.cardNumber);
+    await this.cardExpiryInput.fill(expiry);
+    await this.cardSecurityCodeInput.fill(card.securityCode);
+    await this.cardholderNameInput.fill(card.cardholderName);
+
+    return expiry;
+  }
+
+  async submitCardPayment(): Promise<void> {
+    await expect(this.cardPayNowButton).toBeEnabled();
+    await this.cardPayNowButton.click();
+    await this.waitForLoadersToSettle({ appearTimeout: 2000, timeout: 90000 });
+
+    if (await this.cardErrorMessage.isVisible().catch(() => false)) {
+      const errorText = ((await this.cardErrorMessage.textContent()) ?? '').trim();
+      if (errorText) {
+        throw new Error(`Card payment declined with gateway error: ${errorText}`);
+      }
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // GoCardless Drop-in Initialization (Direct Debit & Pay by Bank)
+  // ---------------------------------------------------------------------------
+
   async launchDirectDebitDropin(frequency: PaymentFrequency): Promise<void> {
     const apiPattern =
       frequency === 'monthly' ? /\/payment\/process/i : /\/payment\/setup-direct-debit/i;
 
-    await expect(this.setupDirectDebitButton).toBeEnabled();
+    await this.launchGoCardlessDropin(
+      this.setupDirectDebitButton,
+      apiPattern,
+      `GoCardless Direct Debit Drop-in (${frequency})`,
+    );
+  }
+
+  async launchPayByBankDropin(): Promise<void> {
+    await this.launchGoCardlessDropin(
+      this.payByBankPayNowButton,
+      /\/payment\/process/i,
+      'GoCardless Pay by Bank Drop-in (annual)',
+    );
+  }
+
+  private async launchGoCardlessDropin(
+    triggerButton: Locator,
+    apiPattern: RegExp,
+    attachmentTitle: string,
+  ): Promise<void> {
+    await expect(triggerButton).toBeEnabled();
 
     const response = await this.runWithApiAndLoader(
       async () => {
-        await this.setupDirectDebitButton.click();
+        await triggerButton.click();
       },
       {
         urlPattern: apiPattern,
@@ -210,8 +316,7 @@ export class PaymentPage extends BasePage {
     await expect(iframeLocator).toBeVisible({ timeout: 45000 });
     const iframeSrc = (await iframeLocator.getAttribute('src')) ?? '';
 
-    await attachJson('GoCardless Billing Request Drop-in', {
-      frequency,
+    await attachJson(attachmentTitle, {
       endpoint: response.url(),
       status: response.status(),
       iframeSrc,
@@ -221,14 +326,9 @@ export class PaymentPage extends BasePage {
     await this.waitForGoCardlessReady();
   }
 
-  /**
-   * Waits for either the active GoCardless setup form OR a GoCardless
-   * session-expired screen, failing fast with an explicit diagnostic if
-   * staging GoCardless returned an expired Billing Request Flow.
-   */
   async waitForGoCardlessReady(): Promise<void> {
     const outcome = await Promise.race([
-      this.gcSetupHeading.waitFor({ state: 'visible', timeout: 60000 }).then(() => 'ready' as const),
+      this.gcActiveHeading.waitFor({ state: 'visible', timeout: 60000 }).then(() => 'ready' as const),
       this.gcSessionExpiredHeading
         .waitFor({ state: 'visible', timeout: 60000 })
         .then(() => 'expired' as const),
@@ -242,7 +342,7 @@ export class PaymentPage extends BasePage {
   }
 
   async verifyGoCardlessFormFields(): Promise<void> {
-    await expect(this.gcSetupHeading).toBeVisible();
+    await expect(this.gcActiveHeading).toBeVisible();
     await expect(this.gcCountrySelect).toBeVisible();
     await expect(this.gcEmailInput).toBeVisible();
     await expect(this.gcAddressLine1Input).toBeVisible();
@@ -250,7 +350,8 @@ export class PaymentPage extends BasePage {
   }
 
   async verifyGoCardlessQuotedAmount(expectedAmount: string): Promise<void> {
-    await expect(this.gcFrame.locator('main')).toContainText(expectedAmount, { timeout: 20000 });
+    const amount = expectedAmount.replace(/,/g, '');
+    await expect(this.gcFrame.locator('main')).toContainText(amount, { timeout: 20000 });
   }
 
   // ---------------------------------------------------------------------------
@@ -280,9 +381,26 @@ export class PaymentPage extends BasePage {
   }
 
   /**
-   * Completes the GoCardless Mandate-only bank details + confirmation screens
-   * used by Annual Direct Debit (`setup-direct-debit`).
+   * In GoCardless Instant Bank Pay (`Pay by bank`), submits the Billing Details
+   * screen if GoCardless presents it before Bank Selection, or proceeds directly
+   * if GoCardless opens straight on Bank Selection.
    */
+  async submitBillingDetailsIfPresented(details: GoCardlessBillingDetails): Promise<void> {
+    const screen = await Promise.race([
+      this.gcEmailInput.waitFor({ state: 'visible', timeout: 20000 }).then(() => 'billing' as const),
+      this.gcBankAuthLinkButton
+        .or(this.gcChooseBankButton)
+        .first()
+        .waitFor({ state: 'visible', timeout: 20000 })
+        .then(() => 'bank' as const),
+    ]);
+
+    if (screen === 'billing') {
+      await this.verifyGoCardlessFormFields();
+      await this.submitBillingDetails(details);
+    }
+  }
+
   async completeMandateBankDetailsAndConfirm(sortCode: string, accountNumber: string): Promise<void> {
     await expect(this.gcSortCodeInput).toBeVisible({ timeout: 20000 });
     await this.gcSortCodeInput.fill(sortCode);
@@ -294,21 +412,22 @@ export class PaymentPage extends BasePage {
   }
 
   async verifySuccessBankPreselectedOrSelect(): Promise<void> {
-    const authButtonReady = await this.gcBankAuthLinkButton
-      .waitFor({ state: 'visible', timeout: 15000 })
-      .then(() => true)
-      .catch(() => false);
+    // Wait for GoCardless Screen 2 (either pre-selected Success Bank or Choose Bank button)
+    await Promise.race([
+      this.gcBankAuthLinkButton.waitFor({ state: 'visible', timeout: 45000 }),
+      this.gcChooseBankButton.waitFor({ state: 'visible', timeout: 45000 }),
+      this.gcSuccessBankHeading.waitFor({ state: 'visible', timeout: 45000 }),
+    ]);
 
-    if (!authButtonReady && (await this.gcChooseBankButton.isVisible().catch(() => false))) {
+    if (await this.gcChooseBankButton.isVisible().catch(() => false)) {
       await this.selectSandboxBank(/Success Bank/i, 'success');
     }
 
-    await expect(this.gcSuccessBankHeading).toBeVisible({ timeout: 20000 });
-    await expect(this.gcBankAuthLinkButton).toBeVisible();
+    await expect(this.gcSuccessBankHeading).toBeVisible({ timeout: 30000 });
+    await expect(this.gcBankAuthLinkButton).toBeVisible({ timeout: 30000 });
   }
 
   async selectSandboxBank(bankName: string | RegExp, searchQuery?: string): Promise<void> {
-    // Wait dynamically for either "Choose bank" or "Change" (when a default bank is preselected)
     await Promise.race([
       this.gcChooseBankButton.waitFor({ state: 'visible', timeout: 20000 }),
       this.gcChangeBankButton.waitFor({ state: 'visible', timeout: 20000 }),
@@ -335,12 +454,10 @@ export class PaymentPage extends BasePage {
   // Bank Authorisation (New Tab Lifecycle) & Outcome Verification
   // ---------------------------------------------------------------------------
 
-  /**
-   * Clicks "Continue to web bank login", handles the newly opened GoCardless
-   * bank authorisation tab with `withNewTab`, verifies `/billing/static/success`,
-   * closes the authorisation tab cleanly, and returns focus to `/journey/step4`.
-   */
-  async authoriseBankInNewTab(expectedEmail: string): Promise<void> {
+  async authoriseBankInNewTab(
+    expectedEmail: string,
+    mode: BankAuthMode = 'direct-debit',
+  ): Promise<void> {
     await expect(this.gcBankAuthLinkButton).toBeVisible();
     await this.gcBankAuthLinkButton.scrollIntoViewIfNeeded();
 
@@ -350,13 +467,21 @@ export class PaymentPage extends BasePage {
       },
       async (bankTab) => {
         await expect(bankTab).toHaveURL(/\/billing\/static\/success(?:\?|$)/, { timeout: 60000 });
-        await expect(
-          bankTab.getByRole('heading', { name: 'Payment and set up successful!' }),
-        ).toBeVisible({ timeout: 30000 });
-        await expect(
-          bankTab.getByText(/successfully authorised today's payment and set up your Direct Debit/i),
-        ).toBeVisible();
-        await expect(bankTab.getByText(expectedEmail, { exact: true })).toBeVisible();
+
+        if (mode === 'direct-debit') {
+          await expect(
+            bankTab.getByRole('heading', { name: 'Payment and set up successful!' }),
+          ).toBeVisible({ timeout: 30000 });
+          await expect(
+            bankTab.getByText(/successfully authorised today's payment and set up your Direct Debit/i),
+          ).toBeVisible();
+          await expect(bankTab.getByText(expectedEmail, { exact: true })).toBeVisible();
+        } else {
+          await expect(
+            bankTab.getByRole('heading', { name: /Payment.*successful/i }),
+          ).toBeVisible({ timeout: 30000 });
+          await expect(bankTab.getByText(/successfully authorised/i)).toBeVisible();
+        }
       },
       { timeout: 45000 },
     );

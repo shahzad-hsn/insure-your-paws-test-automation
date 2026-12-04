@@ -6,7 +6,9 @@ import { SummaryPage } from '../pages/SummaryPage';
 import { PaymentPage } from '../pages/PaymentPage';
 import { JourneyHelper } from '../helpers/journey';
 import { DirectDebitFlow } from '../helpers/directDebitFlow';
-import { attachFailureDiagnostics } from '../helpers/reporting';
+import { CardPaymentFlow } from '../helpers/cardPaymentFlow';
+import { PayByBankFlow } from '../helpers/payByBankFlow';
+import { applyAutoAllureMetadata, attachFailureDiagnostics } from '../helpers/reporting';
 
 type TestFixtures = {
   homePage: HomePage;
@@ -16,6 +18,8 @@ type TestFixtures = {
   paymentPage: PaymentPage;
   journey: JourneyHelper;
   directDebitFlow: DirectDebitFlow;
+  cardPaymentFlow: CardPaymentFlow;
+  payByBankFlow: PayByBankFlow;
   _diagnosticsHook: void;
 };
 
@@ -41,8 +45,16 @@ export const test = base.extend<TestFixtures>({
   directDebitFlow: async ({ paymentPage }, use) => {
     await use(new DirectDebitFlow(paymentPage));
   },
+  cardPaymentFlow: async ({ paymentPage }, use) => {
+    await use(new CardPaymentFlow(paymentPage));
+  },
+  payByBankFlow: async ({ paymentPage }, use) => {
+    await use(new PayByBankFlow(paymentPage));
+  },
   _diagnosticsHook: [
     async ({ page }, use, testInfo) => {
+      await applyAutoAllureMetadata(testInfo);
+
       const consoleErrors: string[] = [];
       const onConsole = (msg: { type: () => string; text: () => string }) => {
         if (msg.type() === 'error') {

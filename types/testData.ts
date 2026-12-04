@@ -85,6 +85,24 @@ export interface DirectDebitPaymentData {
   bankAccount: BankAccountDetails;
 }
 
+export interface PayByBankPaymentData {
+  sandboxBank: string;
+  billingDetails: GoCardlessBillingDetails;
+}
+
 export interface PaymentDetailsData {
   directDebit: DirectDebitPaymentData;
+  payByBank: PayByBankPaymentData;
+}
+
+export interface CardPaymentDetails {
+  cardNumber: string;
+  securityCode: string;
+  cardholderName: string;
+  expiry?: string;
+  expiryMonthsAhead?: number;
+}
+
+export interface CardDetailsData {
+  validCard: CardPaymentDetails;
 }

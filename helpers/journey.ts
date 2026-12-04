@@ -1,5 +1,5 @@
 import { expect } from '@playwright/test';
-import { attachJson, step } from './reporting';
+import { attachJson, recordParameters, step } from './reporting';
 import { HomePage } from '../pages/HomePage';
 import { PetDetailsPage } from '../pages/PetDetailsPage';
 import { QuotePage } from '../pages/QuotePage';
@@ -56,6 +56,10 @@ export class JourneyHelper {
     }
 
     const petNames = pets.map((p) => p.name);
+    await recordParameters({
+      petCount: pets.length,
+      pets: pets.map((p) => `${p.name} (${p.type})`).join(', '),
+    });
 
     await step(`Submit ${pets.length} pet(s) and verify Quote step`, async () => {
       await this.petDetailsPage.submitAndProceedToQuote();

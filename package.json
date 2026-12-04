@@ -7,6 +7,8 @@
     "test:smoke": "playwright test --project=smoke",
     "test:dd": "playwright test tests/direct-debit.spec.ts --project=chrome",
     "test:dd:smoke": "playwright test tests/direct-debit.spec.ts --project=smoke",
+    "test:card": "playwright test tests/card-payment.spec.ts --project=chrome",
+    "test:payByBank": "playwright test tests/pay-by-bank.spec.ts --project=chrome",
     "test:allure": "npm run allure:clean && npm test && npm run allure:generate",
     "ci:install-browsers": "playwright install chromium",
     "typecheck": "npx tsc --noEmit",
