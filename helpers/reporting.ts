@@ -2,47 +2,50 @@ import * as allure from 'allure-js-commons';
 import { ContentType, Severity } from 'allure-js-commons';
 import type { Page, TestInfo } from '@playwright/test';
 
-export interface AllureTestMetadata {
-  epic: string;
-  feature: string;
-  story: string;
-  severity: Severity | `${Severity}`;
-  parentSuite?: string;
-  suite?: string;
-  subSuite?: string;
-  owner?: string;
-  layer?: 'e2e' | 'integration' | 'functional' | 'ui';
-  tags?: string[];
-  tmsId?: string;
-  issueId?: string;
-  description?: string;
-  parameters?: Record<string, string | number | boolean>;
+/**
+ * Automatically populates Allure Suites, Behaviors (`feature`, `story`),
+ * `severity`, and `layer` from Playwright's `testInfo` (`describe` hierarchy,
+ * native `{ tag }`, and optional `{ annotation }`), keeping `.spec.ts` files
+ * completely free of Allure boilerplate.
+ */
+export async function applyAutoAllureMetadata(testInfo: TestInfo): Promise<void> {
+  // titlePath: [projectName, fileName, ...describeTitles, testTitle]
+  const describes = testInfo.titlePath.slice(2, -1);
+  const parentSuite = describes[0] ?? 'Test Suite';
+  const suite = describes[1] ?? parentSuite;
+  const subSuite = describes[2];
+
+  await allure.parentSuite(parentSuite);
+  await allure.suite(suite);
+  if (subSuite) {
+    await allure.subSuite(subSuite);
+  }
+
+  await allure.feature(suite);
+  await allure.story(testInfo.title);
+
+  const severityAnnotation = testInfo.annotations.find((a) => a.type === 'severity')?.description;
+  const severity =
+    (severityAnnotation as Severity | undefined) ??
+    (testInfo.tags.includes('@smoke') || testInfo.tags.includes('@e2e')
+      ? Severity.BLOCKER
+      : Severity.NORMAL);
+  await allure.severity(severity);
+
+  const layer = testInfo.tags.includes('@e2e')
+    ? 'e2e'
+    : testInfo.tags.includes('@integration')
+      ? 'integration'
+      : 'functional';
+  await allure.layer(layer);
 }
 
-/**
- * Applies structured Allure hierarchy, classification, and parameter metadata
- * in one place so specs stay clean and reports organize consistently.
- */
-export async function applyAllureMetadata(meta: AllureTestMetadata): Promise<void> {
-  await allure.epic(meta.epic);
-  await allure.feature(meta.feature);
-  await allure.story(meta.story);
-  await allure.severity(meta.severity);
-
-  if (meta.parentSuite) await allure.parentSuite(meta.parentSuite);
-  if (meta.suite) await allure.suite(meta.suite);
-  if (meta.subSuite) await allure.subSuite(meta.subSuite);
-  if (meta.owner) await allure.owner(meta.owner);
-  if (meta.layer) await allure.layer(meta.layer);
-  if (meta.tags?.length) await allure.tags(...meta.tags);
-  if (meta.tmsId) await allure.tms(meta.tmsId);
-  if (meta.issueId) await allure.issue(meta.issueId);
-  if (meta.description) await allure.description(meta.description);
-
-  if (meta.parameters) {
-    for (const [name, value] of Object.entries(meta.parameters)) {
-      await allure.parameter(name, String(value));
-    }
+/** Logs key/value test parameters to Allure from flow helpers or page objects. */
+export async function recordParameters(
+  params: Record<string, string | number | boolean>,
+): Promise<void> {
+  for (const [name, value] of Object.entries(params)) {
+    await allure.parameter(name, String(value));
   }
 }
 
@@ -63,7 +66,7 @@ export async function attachText(name: string, text: string): Promise<void> {
 
 /**
  * Captures contextual failure diagnostics (active page URL, all open tab URLs,
- * and a full-page screenshot if the page is still open) for Allure + Playwright reports.
+ * and console errors) for Allure + Playwright reports.
  */
 export async function attachFailureDiagnostics(
   page: Page,

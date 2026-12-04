@@ -1,5 +1,5 @@
 import { expect } from '@playwright/test';
-import { step } from './reporting';
+import { recordParameters, step } from './reporting';
 import type { PaymentPage } from '../pages/PaymentPage';
 import type { DirectDebitPaymentData } from '../types/testData';
 
@@ -15,6 +15,11 @@ export class DirectDebitFlow {
     expectedQuotedMonthly?: string,
   ): Promise<void> {
     const { monthlyPaymentDay, sandboxBank, billingDetails } = data;
+    await recordParameters({
+      frequency: 'monthly',
+      paymentDayOption: monthlyPaymentDay,
+      bank: sandboxBank,
+    });
     let monthlyPrice = '';
 
     await step('Select Pay monthly and verify instalment schedule', async () => {
@@ -59,6 +64,10 @@ export class DirectDebitFlow {
 
   async completeAndVerifyAnnual(data: DirectDebitPaymentData): Promise<void> {
     const { billingDetails, bankAccount } = data;
+    await recordParameters({
+      frequency: 'annual',
+      sortCode: bankAccount.sortCode,
+    });
 
     await step('Select Pay annually and choose Direct Debit method', async () => {
       const annualPrice = await this.paymentPage.getFrequencyPriceText('annual');

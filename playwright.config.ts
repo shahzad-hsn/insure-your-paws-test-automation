@@ -17,7 +17,7 @@ export default defineConfig({
   fullyParallel: true,
   forbidOnly: isCI,
   retries: 1,
-  workers: isCI ? 2 : 1,
+  workers: isCI ? 2 : 2,
   grep: process.env.GREP ? new RegExp(process.env.GREP) : undefined,
   reporter: [
     ['list'],
@@ -29,6 +29,7 @@ export default defineConfig({
         detail: false,
         suiteTitle: false,
         globalLabels: {
+          epic: 'Insure Your Paws - Quote & Buy',
           framework: 'Playwright',
           language: 'TypeScript',
           application: 'Insure Your Paws',
@@ -83,7 +84,7 @@ export default defineConfig({
       : {}),
     trace: 'retain-on-failure',
     testIdAttribute: 'data-id',
-    screenshot: { mode: 'only-on-failure', fullPage: true },
+    screenshot: { mode: 'only-on-failure', fullPage: false },
     video: 'retain-on-failure',
   },
   projects: [
