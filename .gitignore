@@ -27,3 +27,6 @@ replay_pid*
 /node_modules
 /playwright-report
 /test-results
+.env
+.env.local
+.env.example

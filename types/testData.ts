@@ -25,6 +25,8 @@ export interface PetScenario {
   breed?: string;
   gender: PetGender;
   amount?: string;
+  /** Used by PetQuote MVC (SuperValu IE) Purchase Value dropdown, e.g. "€250 - €499". */
+  valueRangeLabel?: string;
   didntPay?: boolean;
   neutered: boolean;
   postcode?: string;
@@ -52,11 +54,14 @@ export interface QuoteDetailsData {
 }
 
 export interface UserScenario {
+  title?: string;
   firstName: string;
   lastName: string;
   email: string;
   mobile: string;
   dob: DateParts;
+  eircode?: string;
+  realRewardsNumber?: string;
   marketing?: boolean;
 }
 
@@ -74,8 +79,10 @@ export interface GoCardlessBillingDetails {
 }
 
 export interface BankAccountDetails {
-  sortCode: string;
-  accountNumber: string;
+  sortCode?: string;
+  accountNumber?: string;
+  /** Used by SEPA / Ireland Direct Debit mandates (e.g. IE29AIBK93115212345678). */
+  iban?: string;
 }
 
 export interface DirectDebitPaymentData {
@@ -92,7 +99,7 @@ export interface PayByBankPaymentData {
 
 export interface PaymentDetailsData {
   directDebit: DirectDebitPaymentData;
-  payByBank: PayByBankPaymentData;
+  payByBank?: PayByBankPaymentData;
 }
 
 export interface CardPaymentDetails {
@@ -105,4 +112,10 @@ export interface CardPaymentDetails {
 
 export interface CardDetailsData {
   validCard: CardPaymentDetails;
+}
+
+export interface SuperValuCoverData {
+  /** Vet fee tier IDs on Step 3 ("2000" | "4000" | "6000"). */
+  singlePetVetFeeTier: '2000' | '4000' | '6000';
+  multiPetVetFeeTiers: Array<'2000' | '4000' | '6000'>;
 }

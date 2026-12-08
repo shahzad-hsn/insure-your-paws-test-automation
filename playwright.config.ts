@@ -1,23 +1,24 @@
 import { defineConfig } from '@playwright/test';
 import dotenv from 'dotenv';
 import { Status } from 'allure-js-commons';
+import { BRANDS } from './config/brands';
+import type { BrandProjectOptions } from './fixtures/test';
 
 dotenv.config({ quiet: true });
 
 const isCI = !!process.env.CI;
-const baseURL = process.env.BASE_URL || 'https://staging.insureyourpaws.co.uk/';
-const environment = process.env.TEST_ENV || (baseURL.includes('uat') ? 'uat' : 'staging');
+const environment = process.env.TEST_ENV || 'staging';
 
-export default defineConfig({
-  timeout: 300000,
+export default defineConfig<BrandProjectOptions>({
+  timeout: 180000,
   expect: {
-    timeout: 20000,
+    timeout: 15000,
   },
   testDir: './tests',
   fullyParallel: true,
   forbidOnly: isCI,
-  retries: 1,
-  workers: isCI ? 2 : 2,
+  retries: isCI ? 1 : 0,
+  workers: Number(process.env.PW_WORKERS) || (isCI ? 2 : 1),
   grep: process.env.GREP ? new RegExp(process.env.GREP) : undefined,
   reporter: [
     ['list'],
@@ -29,14 +30,12 @@ export default defineConfig({
         detail: false,
         suiteTitle: false,
         globalLabels: {
-          epic: 'Insure Your Paws - Quote & Buy',
+          epic: 'Pet Insurance — Multi-Brand Quote & Buy',
           framework: 'Playwright',
           language: 'TypeScript',
-          application: 'Insure Your Paws',
         },
         environmentInfo: {
           Environment: environment,
-          'Base URL': baseURL,
           Browser: isCI ? 'Chromium (Headless)' : 'Google Chrome',
           'Node.js': process.version,
           Platform: process.platform,
@@ -46,6 +45,11 @@ export default defineConfig({
             name: 'GoCardless Sandbox Session Expired',
             matchedStatuses: [Status.FAILED, Status.BROKEN],
             messageRegex: '.*session has expired.*',
+          },
+          {
+            name: 'Environment Access / WAF / VPN Block',
+            matchedStatuses: [Status.FAILED, Status.BROKEN],
+            messageRegex: '.*(Cloudflare WAF|Sorry, you have been blocked|HTTP 403).*',
           },
           {
             name: 'API / Network Failures',
@@ -71,31 +75,66 @@ export default defineConfig({
   use: {
     headless: isCI,
     actionTimeout: 15000,
-    navigationTimeout: 30000,
+    navigationTimeout: 60000,
     viewport: { width: 1440, height: 900 },
-    baseURL,
-    ...(process.env.HTTP_USERNAME
-      ? {
-          httpCredentials: {
-            username: process.env.HTTP_USERNAME,
-            password: process.env.HTTP_PASSWORD || '',
-          },
-        }
-      : {}),
-    trace: 'retain-on-failure',
-    testIdAttribute: 'data-id',
+    // Playwright 1.57 trace zip finalization can stall teardown on Windows + Node 26;
+    // opt in via PW_TRACE=1 when needed (screenshot, video, error-context & Allure stay on).
+    trace: process.env.PW_TRACE ? 'retain-on-failure' : 'off',
     screenshot: { mode: 'only-on-failure', fullPage: false },
     video: 'retain-on-failure',
   },
   projects: [
     {
-      name: 'chrome',
-      use: browserProjectUse(isCI),
+      name: 'iyp-direct',
+      testDir: './tests/iyp-direct',
+      use: {
+        ...browserProjectUse(isCI),
+        brandKey: 'iyp-direct',
+        baseURL: BRANDS['iyp-direct'].baseURL,
+        locale: BRANDS['iyp-direct'].locale,
+        testIdAttribute: 'data-id',
+      },
     },
     {
-      name: 'smoke',
-      grep: /@smoke/,
-      use: browserProjectUse(isCI),
+      name: 'iyp-ctm',
+      testDir: './tests/iyp-ctm',
+      use: {
+        ...browserProjectUse(isCI),
+        brandKey: 'iyp-ctm',
+        baseURL: BRANDS['iyp-ctm'].baseURL,
+        locale: BRANDS['iyp-ctm'].locale,
+        testIdAttribute: 'data-id',
+        ...(process.env.CTM_HTTP_USERNAME
+          ? {
+              httpCredentials: {
+                username: process.env.CTM_HTTP_USERNAME,
+                password: process.env.CTM_HTTP_PASSWORD || '',
+                origin: new URL(BRANDS['iyp-ctm'].baseURL).origin,
+              },
+            }
+          : {}),
+      },
+    },
+    {
+      name: 'pet-direct',
+      testDir: './tests/pet-direct',
+      use: {
+        ...browserProjectUse(isCI),
+        brandKey: 'pet-direct',
+        baseURL: BRANDS['pet-direct'].baseURL,
+        locale: BRANDS['pet-direct'].locale,
+        testIdAttribute: 'data-id',
+      },
+    },
+    {
+      name: 'supervalu',
+      testDir: './tests/supervalu',
+      use: {
+        ...browserProjectUse(isCI),
+        brandKey: 'supervalu',
+        baseURL: BRANDS.supervalu.baseURL,
+        locale: BRANDS.supervalu.locale,
+      },
     },
   ],
 });

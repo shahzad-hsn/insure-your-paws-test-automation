@@ -1,0 +1,49 @@
+{
+  "singlePet": {
+    "name": "Whiskers",
+    "type": "cat",
+    "breedType": "moggie",
+    "breed": "Moggie",
+    "gender": "male",
+    "valueRangeLabel": "€0 - €249",
+    "neutered": true,
+    "dob": {
+      "day": "15",
+      "month": "06",
+      "year": "2021"
+    },
+    "policyStart": "today"
+  },
+  "multiPets": [
+    {
+      "name": "Whiskers",
+      "type": "cat",
+      "breedType": "moggie",
+      "breed": "Moggie",
+      "gender": "male",
+      "valueRangeLabel": "€0 - €249",
+      "neutered": true,
+      "dob": {
+        "day": "15",
+        "month": "06",
+        "year": "2021"
+      },
+      "policyStart": "today"
+    },
+    {
+      "name": "Buddy",
+      "type": "dog",
+      "breedType": "pedigree",
+      "breed": "Labrador Retriever",
+      "gender": "male",
+      "valueRangeLabel": "€250 - €499",
+      "neutered": true,
+      "dob": {
+        "day": "10",
+        "month": "03",
+        "year": "2022"
+      },
+      "policyStart": "today"
+    }
+  ]
+}

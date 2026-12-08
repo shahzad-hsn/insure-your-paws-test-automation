@@ -1,36 +1,38 @@
 import { expect, type Locator, type Page } from '@playwright/test';
-import { BasePage } from './BasePage';
-import type { OptionalExtraName, QuoteScenario } from '../types/testData';
+import { BasePage } from '../../../core/BasePage';
+import type { CurrencySymbol } from '../../../config/brands';
+import type { OptionalExtraName, QuoteScenario } from '../../../types/testData';
 
 type SliderTitle = 'Vet fees' | 'Excess' | 'Bill share';
 
-export class QuotePage extends BasePage {
+export class HaloLynxQuotePage extends BasePage {
   private readonly singlePetHeading: Locator;
   private readonly monthlyTotal: Locator;
   private readonly nextButton: Locator;
   private readonly accordions: Locator;
 
-  constructor(page: Page) {
+  constructor(
+    page: Page,
+    private readonly currencySymbol: CurrencySymbol = '£',
+  ) {
     super(page);
-    this.singlePetHeading = this.heading(/Customise.*Lifetime Cover/i);
-    this.monthlyTotal = page.locator('.total-price').last();
-    this.nextButton = page.getByTestId('next_btn');
+    this.singlePetHeading = this.heading(/Customise.*Lifetime Cover|Customise Your Cover/i);
+    this.monthlyTotal = page.locator('.total-price, .step2-policybar-price').last();
+    this.nextButton = page.getByTestId('next_btn').or(page.locator('button.primary-next-btn'));
     this.accordions = page.locator('.accordian-wrapper');
   }
-
-  // ---------------------------------------------------------------------------
-  // Dynamic Locators (Single-Pet & Multi-Pet Unified Scope)
-  // ---------------------------------------------------------------------------
 
   private petAccordionHeading(petName: string): Locator {
     return this.heading(new RegExp(`Cover for\\s+${petName}`, 'i'));
   }
 
-  /**
-   * Resolves the container holding sliders and optional extras for `petIndex`:
-   * - Multi-Pet: `.accordian-wrapper` matching `Cover for <petName>` (expanding if collapsed)
-   * - Single-Pet: `.step2-wrapper`
-   */
+  private petTabButton(petName: string): Locator {
+    return this.page
+      .locator('button.step2-pet-tab')
+      .filter({ hasText: new RegExp(petName, 'i') })
+      .first();
+  }
+
   private async resolvePetScope(petIndex: number, petName?: string): Promise<Locator> {
     const accordionCount = await this.accordions.count();
     if (accordionCount === 0) {
@@ -66,17 +68,15 @@ export class QuotePage extends BasePage {
       .first();
   }
 
-  // ---------------------------------------------------------------------------
-  // Verification & Readback
-  // ---------------------------------------------------------------------------
-
   async verifyLoaded(petNames: string[] = []): Promise<void> {
     await this.waitForLoadersToSettle({ appearTimeout: 1000 });
-    await this.verifyActiveStep('Quote', /\/journey\/step2/);
+    await this.verifyActiveStep(/Quote|Cover/i, /\/journey\/step2/);
 
     if (petNames.length > 1) {
       for (const name of petNames) {
-        await expect(this.petAccordionHeading(name)).toBeVisible();
+        await expect(
+          this.petAccordionHeading(name).or(this.petTabButton(name)).first(),
+        ).toBeVisible();
       }
     } else {
       await expect(this.singlePetHeading).toBeVisible();
@@ -88,23 +88,26 @@ export class QuotePage extends BasePage {
 
   async getMonthlyTotalText(): Promise<string> {
     await expect(this.monthlyTotal).toBeVisible();
-    return ((await this.monthlyTotal.textContent()) ?? '').trim();
+    const raw = ((await this.monthlyTotal.textContent()) ?? '').trim();
+    const match = raw.match(/[£€]\s?[\d,]+\.\d{2}/);
+    return match ? match[0].replace(/\s+/g, '') : raw;
   }
 
-  // ---------------------------------------------------------------------------
-  // Dynamic Cover & Optional Extras Customisation (API + Loader Synchronized)
-  // ---------------------------------------------------------------------------
-
-  /**
-   * Customises quote options for a single pet (`petIndex` / `petName`), firing
-   * real `+`/`-` range interactions and optional extra toggles synchronized with
-   * `POST /v2/api/quote/getnewquote` and `LoaderGif`.
-   */
   async customisePetQuote(
     quote: QuoteScenario,
     petIndex = 0,
     petName?: string,
   ): Promise<void> {
+    const hasCustomisations =
+      quote.vetFees !== undefined ||
+      quote.excess !== undefined ||
+      quote.billShare !== undefined ||
+      Boolean(quote.optionalExtras?.length);
+
+    if (!hasCustomisations) {
+      return;
+    }
+
     const scope = await this.resolvePetScope(petIndex, petName);
 
     if (quote.vetFees !== undefined) {
@@ -127,7 +130,7 @@ export class QuotePage extends BasePage {
     if (title === 'Bill share') {
       return `${numericValue}%`;
     }
-    return `£${numericValue.toLocaleString('en-GB')}`;
+    return `${this.currencySymbol}${numericValue.toLocaleString('en-GB')}`;
   }
 
   private async adjustSlider(

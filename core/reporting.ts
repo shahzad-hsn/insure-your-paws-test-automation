@@ -1,19 +1,22 @@
 import * as allure from 'allure-js-commons';
 import { ContentType, Severity } from 'allure-js-commons';
 import type { Page, TestInfo } from '@playwright/test';
+import type { BrandConfig } from '../config/brands';
 
 /**
- * Automatically populates Allure Suites, Behaviors (`feature`, `story`),
- * `severity`, and `layer` from Playwright's `testInfo` (`describe` hierarchy,
- * native `{ tag }`, and optional `{ annotation }`), keeping `.spec.ts` files
- * completely free of Allure boilerplate.
+ * Automatically populates Allure Suites, Behaviors (`epic`, `feature`, `story`),
+ * `severity`, `layer`, and Jira story label from Playwright's `testInfo` +
+ * active `BrandConfig`, keeping `.spec.ts` files 100% free of Allure imports.
  */
-export async function applyAutoAllureMetadata(testInfo: TestInfo): Promise<void> {
+export async function applyAutoAllureMetadata(
+  testInfo: TestInfo,
+  brand?: BrandConfig,
+): Promise<void> {
   // titlePath: [projectName, fileName, ...describeTitles, testTitle]
   const describes = testInfo.titlePath.slice(2, -1);
-  const parentSuite = describes[0] ?? 'Test Suite';
-  const suite = describes[1] ?? parentSuite;
-  const subSuite = describes[2];
+  const parentSuite = brand ? `${brand.jiraStory} — ${brand.displayName}` : (describes[0] ?? 'Test Suite');
+  const suite = describes[0] ?? parentSuite;
+  const subSuite = describes[1];
 
   await allure.parentSuite(parentSuite);
   await allure.suite(suite);
@@ -23,6 +26,12 @@ export async function applyAutoAllureMetadata(testInfo: TestInfo): Promise<void>
 
   await allure.feature(suite);
   await allure.story(testInfo.title);
+
+  if (brand) {
+    await allure.label('brand', brand.key);
+    await allure.label('currency', brand.currency);
+    await allure.tms(brand.jiraStory, brand.jiraStory);
+  }
 
   const severityAnnotation = testInfo.annotations.find((a) => a.type === 'severity')?.description;
   const severity =

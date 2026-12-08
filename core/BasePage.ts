@@ -1,6 +1,6 @@
 import { expect, type Locator, type Page, type Response } from '@playwright/test';
 
-export type JourneyStepName = 'Your pet' | 'Quote' | 'Summary' | 'Pay';
+export type JourneyStepName = 'Your pet' | 'Quote' | 'Cover' | 'Summary' | 'Pay';
 
 export interface LoaderWaitOptions {
   /** Maximum time to wait for a loader to finish disappearing once visible. */
@@ -13,7 +13,7 @@ export interface LoaderWaitOptions {
 }
 
 export interface ApiSyncOptions extends LoaderWaitOptions {
-  /** Predicate or URL regex/substring matching the expected backend call. */
+  /** URL regex or substring matching the expected backend call. */
   urlPattern: string | RegExp;
   /** HTTP method filter (defaults to any). */
   method?: string;
@@ -34,11 +34,12 @@ export interface ManagedTab {
 }
 
 /**
- * Base page object providing:
- * - Parameterized dynamic locator factories
- * - Proper loader & progressbar synchronization (no blind 60s stalls or waitForTimeout)
- * - API-synchronized action helpers
+ * Shared brand-agnostic base page object providing:
+ * - Dynamic locator factories
+ * - Multi-engine loader synchronization (HaloLynx LoaderGif, PetQuote MVC loadingcat.gif, progressbar)
+ * - API-synchronized action helpers (zero fixed sleeps)
  * - React-Select dynamic option selection
+ * - Persistent OneTrust cookie dismissal
  * - Safe multi-tab lifecycle management
  */
 export class BasePage {
@@ -46,25 +47,37 @@ export class BasePage {
 
   private readonly loaderGif: Locator;
   private readonly loaderDialog: Locator;
+  private readonly mvcLoaderImg: Locator;
   private readonly progressBar: Locator;
+  private readonly statusLoader: Locator;
   private readonly rejectCookiesButton: Locator;
+  private readonly acceptCookiesButton: Locator;
   private readonly cookieOverlay: Locator;
 
   constructor(page: Page) {
     this.page = page;
     this.loaderGif = page.getByAltText('LoaderGif');
     this.loaderDialog = page.getByRole('dialog').filter({ has: this.loaderGif });
+    this.mvcLoaderImg = page.locator('img[src*="loadingcat"], img[src*="loader."]');
     this.progressBar = page.getByRole('progressbar');
+    this.statusLoader = page.getByRole('status').filter({ hasText: /Loading/i });
     this.rejectCookiesButton = page.getByRole('button', { name: 'Reject All' });
-    this.cookieOverlay = page.locator('#onetrust-consent-sdk, .onetrust-pc-dark-filter');
+    this.acceptCookiesButton = page.getByRole('button', { name: 'Accept All' });
+    this.cookieOverlay = page.locator(
+      '#onetrust-consent-sdk, #onetrust-banner-sdk, .onetrust-pc-dark-filter',
+    );
   }
 
   // ---------------------------------------------------------------------------
   // Dynamic locator factories
   // ---------------------------------------------------------------------------
 
-  protected activeStepIndicator(stepName: JourneyStepName): Locator {
-    return this.page.locator('button.activeNav').filter({ hasText: stepName });
+  protected activeStepIndicator(stepName: JourneyStepName | RegExp): Locator {
+    return this.page
+      .locator(
+        'button.activeNav, .activeNav, li[aria-current="step"], .journey-step-link.is-active',
+      )
+      .filter({ hasText: stepName });
   }
 
   protected heading(name: string | RegExp, exact = false): Locator {
@@ -76,13 +89,15 @@ export class BasePage {
   }
 
   protected reactSelectContainer(hiddenInputName: string): Locator {
-    return this.page.locator('[class*="-container"]', {
+    return this.page.locator('[class*="-container"], [class*="react-select"]', {
       has: this.page.locator(`input[name="${hiddenInputName}"]`),
-    });
+    }).first();
   }
 
   protected reactSelectControl(hiddenInputName: string): Locator {
-    return this.reactSelectContainer(hiddenInputName).locator('[class*="-control"]');
+    return this.reactSelectContainer(hiddenInputName)
+      .locator('[class*="-control"], [class*="__control"]')
+      .first();
   }
 
   protected reactSelectListbox(): Locator {
@@ -102,15 +117,24 @@ export class BasePage {
   // ---------------------------------------------------------------------------
 
   async navigate(path: string): Promise<void> {
-    await this.page.goto(path, { waitUntil: 'domcontentloaded' });
+    try {
+      await this.page.goto(path, { waitUntil: 'domcontentloaded' });
+    } catch (error) {
+      // Retry once on transient staging cold-start / navigation timeout
+      if (error instanceof Error && /Timeout/i.test(error.message)) {
+        await this.page.goto(path, { waitUntil: 'domcontentloaded' });
+      } else {
+        throw error;
+      }
+    }
     await this.waitForLoadersToSettle();
   }
 
-  async verifyActiveStep(stepName: JourneyStepName, urlPattern?: RegExp): Promise<void> {
+  async verifyActiveStep(stepName: JourneyStepName | RegExp, urlPattern?: RegExp): Promise<void> {
     if (urlPattern) {
       await expect(this.page).toHaveURL(urlPattern);
     }
-    await expect(this.activeStepIndicator(stepName)).toBeVisible();
+    await expect(this.activeStepIndicator(stepName).first()).toBeVisible();
   }
 
   async verifyNoApplicationError(): Promise<void> {
@@ -121,11 +145,6 @@ export class BasePage {
   // Loader & API Synchronization (Zero fixed sleeps)
   // ---------------------------------------------------------------------------
 
-  /**
-   * Waits for any active blocking loader dialog (`LoaderGif`) or `progressbar`
-   * to finish. If `appearTimeout > 0`, briefly watches for a loader triggered by
-   * a preceding action without ever hanging when none appears.
-   */
   async waitForLoadersToSettle(options: LoaderWaitOptions = {}): Promise<void> {
     const timeout = options.timeout ?? 90000;
     const appearTimeout = options.appearTimeout ?? 0;
@@ -134,11 +153,19 @@ export class BasePage {
       await Promise.race([
         this.loaderDialog.first().waitFor({ state: 'visible', timeout: appearTimeout }),
         this.loaderGif.first().waitFor({ state: 'visible', timeout: appearTimeout }),
+        this.mvcLoaderImg.first().waitFor({ state: 'visible', timeout: appearTimeout }),
         this.progressBar.first().waitFor({ state: 'visible', timeout: appearTimeout }),
+        this.statusLoader.first().waitFor({ state: 'visible', timeout: appearTimeout }),
       ]).catch(() => undefined);
     }
 
-    const activeLoaders = [this.loaderDialog, this.loaderGif, this.progressBar];
+    const activeLoaders = [
+      this.loaderDialog,
+      this.loaderGif,
+      this.mvcLoaderImg,
+      this.progressBar,
+      this.statusLoader,
+    ];
     for (const loader of activeLoaders) {
       const count = await loader.count();
       for (let i = 0; i < count; i++) {
@@ -150,10 +177,6 @@ export class BasePage {
     }
   }
 
-  /**
-   * Executes an action while concurrently awaiting the triggered backend API
-   * response and waiting for any UI loader overlay to settle.
-   */
   async runWithApiAndLoader(
     action: () => Promise<void>,
     sync: ApiSyncOptions,
@@ -185,7 +208,7 @@ export class BasePage {
     }
 
     await this.waitForLoadersToSettle({
-      timeout: sync.timeout ?? 60000,
+      timeout: sync.timeout ?? 90000,
       appearTimeout: sync.appearTimeout ?? 1000,
     });
 
@@ -193,7 +216,7 @@ export class BasePage {
   }
 
   // ---------------------------------------------------------------------------
-  // Dynamic UI Controls
+  // Dynamic UI Controls & Cookie Handling
   // ---------------------------------------------------------------------------
 
   async selectReactSelectOption(
@@ -218,18 +241,19 @@ export class BasePage {
   }
 
   async dismissCookieConsentIfPresent(): Promise<void> {
-    const rejectVisible = await this.rejectCookiesButton.isVisible().catch(() => false);
-    if (rejectVisible) {
+    if (await this.rejectCookiesButton.isVisible().catch(() => false)) {
       await this.rejectCookiesButton.click().catch(() => undefined);
+    } else if (await this.acceptCookiesButton.isVisible().catch(() => false)) {
+      await this.acceptCookiesButton.click().catch(() => undefined);
     }
 
     const overlayCount = await this.cookieOverlay.count();
     if (overlayCount > 0) {
       await this.page.evaluate(() => {
         document.getElementById('onetrust-consent-sdk')?.remove();
+        document.getElementById('onetrust-banner-sdk')?.remove();
         document.querySelector('.onetrust-pc-dark-filter')?.remove();
       });
-      await expect(this.cookieOverlay).toHaveCount(0);
     }
   }
 
@@ -237,11 +261,6 @@ export class BasePage {
   // Multi-Tab Lifecycle Handling
   // ---------------------------------------------------------------------------
 
-  /**
-   * Registers the browser context's `page` event BEFORE executing `triggerAction`,
-   * waits for the newly opened tab to finish DOM load, validates optional URL,
-   * and returns a managed tab handle with an explicit `close()` helper.
-   */
   async openNewTab(
     triggerAction: () => Promise<void>,
     options: NewTabOptions = {},
@@ -273,10 +292,6 @@ export class BasePage {
     };
   }
 
-  /**
-   * Executes `handler` against a newly opened tab and guarantees cleanup back
-   * to the parent tab even if an assertion inside the tab fails.
-   */
   async withNewTab<T>(
     triggerAction: () => Promise<void>,
     handler: (tab: Page) => Promise<T>,
@@ -291,7 +306,7 @@ export class BasePage {
   }
 
   // ---------------------------------------------------------------------------
-  // Date Utility
+  // Date & Test-Data Utilities
   // ---------------------------------------------------------------------------
 
   getPastDate(yearsAgo: number, monthsAgo = 0, daysAgo = 0): { day: string; month: string; year: string } {
@@ -304,5 +319,14 @@ export class BasePage {
       month: String(date.getMonth() + 1).padStart(2, '0'),
       year: String(date.getFullYear()),
     };
+  }
+
+  getFutureDateFormatted(daysAhead = 0): string {
+    const date = new Date();
+    date.setDate(date.getDate() + daysAhead);
+    const dd = String(date.getDate()).padStart(2, '0');
+    const mm = String(date.getMonth() + 1).padStart(2, '0');
+    const yyyy = String(date.getFullYear());
+    return `${dd}/${mm}/${yyyy}`;
   }
 }

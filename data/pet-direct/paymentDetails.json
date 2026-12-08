@@ -1,0 +1,16 @@
+{
+  "directDebit": {
+    "monthlyPaymentDay": "15th",
+    "sandboxBank": "Success Bank",
+    "billingDetails": {
+      "email": "john.murphy@test.ie",
+      "addressLine1": "10 O'Connell Street",
+      "city": "Dublin",
+      "postcode": "D02 X285",
+      "country": "Ireland"
+    },
+    "bankAccount": {
+      "iban": "DE89370400440532013000"
+    }
+  }
+}

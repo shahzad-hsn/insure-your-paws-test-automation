@@ -1,38 +1,40 @@
 import { expect } from '@playwright/test';
-import { attachJson, recordParameters, step } from './reporting';
-import { HomePage } from '../pages/HomePage';
-import { PetDetailsPage } from '../pages/PetDetailsPage';
-import { QuotePage } from '../pages/QuotePage';
-import { SummaryPage } from '../pages/SummaryPage';
-import { PaymentPage } from '../pages/PaymentPage';
-import type { PetScenario, QuoteScenario, UserScenario } from '../types/testData';
+import { priceRegex, type BrandConfig } from '../../../config/brands';
+import { attachJson, recordParameters, step } from '../../../core/reporting';
+import type { HaloLynxHomePage } from '../pages/HomePage';
+import type { HaloLynxPetDetailsPage } from '../pages/PetDetailsPage';
+import type { HaloLynxQuotePage } from '../pages/QuotePage';
+import type { HaloLynxSummaryPage } from '../pages/SummaryPage';
+import type { HaloLynxPaymentPage } from '../pages/PaymentPage';
+import type { PetScenario, QuoteScenario, UserScenario } from '../../../types/testData';
+
+export interface JourneyContext {
+  quotedMonthly: string;
+  petNames: string[];
+}
 
 /**
- * High-level journey orchestrator combining page objects with Allure steps
- * for both single-pet (`PetScenario`) and data-driven multi-pet (`PetScenario[]`) flows,
- * including dynamic Quote cover & optional extras customisation.
+ * Brand-agnostic HaloLynx SPA journey orchestrator (reused across IYP Direct UK,
+ * IYP via CTM UK, and Pet Direct Ireland).
  */
-export class JourneyHelper {
+export class HaloLynxJourneyFlow {
   constructor(
-    private readonly homePage: HomePage,
-    private readonly petDetailsPage: PetDetailsPage,
-    private readonly quotePage: QuotePage,
-    private readonly summaryPage: SummaryPage,
-    private readonly paymentPage: PaymentPage,
+    private readonly brand: BrandConfig,
+    private readonly homePage: HaloLynxHomePage,
+    private readonly petDetailsPage: HaloLynxPetDetailsPage,
+    private readonly quotePage: HaloLynxQuotePage,
+    private readonly summaryPage: HaloLynxSummaryPage,
+    private readonly paymentPage: HaloLynxPaymentPage,
   ) {}
 
   async startQuoteJourney(): Promise<void> {
-    await step('Open homepage and start quote journey', async () => {
-      await this.homePage.goto();
+    await step(`Open ${this.brand.displayName} homepage and start quote journey`, async () => {
+      await this.homePage.goto(this.brand.entryPath);
       await this.homePage.clickStartQuote();
       await this.petDetailsPage.verifyLoaded();
     });
   }
 
-  /**
-   * Populates 1..N pets dynamically based on the input (`PetScenario` or `PetScenario[]`),
-   * submits the form, and verifies all pets appear on the Quote step.
-   */
   async completePetDetailsToQuote(petsInput: PetScenario | PetScenario[]): Promise<string[]> {
     const pets = Array.isArray(petsInput) ? petsInput : [petsInput];
     if (pets.length === 0) {
@@ -57,6 +59,9 @@ export class JourneyHelper {
 
     const petNames = pets.map((p) => p.name);
     await recordParameters({
+      brand: this.brand.key,
+      jiraStory: this.brand.jiraStory,
+      currency: this.brand.currency,
       petCount: pets.length,
       pets: pets.map((p) => `${p.name} (${p.type})`).join(', '),
     });
@@ -69,17 +74,13 @@ export class JourneyHelper {
     return petNames;
   }
 
-  /**
-   * Dynamically customises Quote options (`Vet fees`, `Excess`, `Bill share`,
-   * `Optional extras`) for 1..N pets from data, verifies the repriced total,
-   * and verifies the total carries over to Summary.
-   */
   async proceedThroughQuoteToSummary(
     petNames: string[] = [],
     quotesInput?: QuoteScenario | QuoteScenario[],
   ): Promise<string> {
+    const currencyPattern = priceRegex(this.brand.currencySymbol);
     const initialMonthlyTotal = await this.quotePage.getMonthlyTotalText();
-    expect(initialMonthlyTotal).toMatch(/£[\d,]+\.\d{2}/);
+    expect(initialMonthlyTotal).toMatch(currencyPattern);
 
     if (quotesInput) {
       const quotes = Array.isArray(quotesInput) ? quotesInput : [quotesInput];
@@ -98,9 +99,11 @@ export class JourneyHelper {
     let finalMonthlyTotal = '';
     await step('Capture repriced Quote total and proceed to Summary', async () => {
       finalMonthlyTotal = await this.quotePage.getMonthlyTotalText();
-      expect(finalMonthlyTotal).toMatch(/£[\d,]+\.\d{2}/);
+      expect(finalMonthlyTotal).toMatch(currencyPattern);
 
       await attachJson('Quote Repricing Summary', {
+        brand: this.brand.key,
+        currency: this.brand.currency,
         pets: petNames,
         initialMonthlyTotal,
         repricedMonthlyTotal: finalMonthlyTotal,
@@ -129,7 +132,7 @@ export class JourneyHelper {
     petsInput: PetScenario | PetScenario[],
     user: UserScenario,
     quotesInput?: QuoteScenario | QuoteScenario[],
-  ): Promise<{ quotedMonthly: string; petNames: string[] }> {
+  ): Promise<JourneyContext> {
     const petNames = await this.completePetDetailsToQuote(petsInput);
     const quotedMonthly = await this.proceedThroughQuoteToSummary(petNames, quotesInput);
     await this.completeSummaryToPayment(user);
