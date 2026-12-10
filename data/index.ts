@@ -18,19 +18,20 @@ import supervaluPaymentDetails from './supervalu/paymentDetails.json';
 
 import type {
   CardDetailsData,
-  PaymentDetailsData,
+  CtmRiskScenarioConfig,
+  IePaymentDetailsData,
   PersonalDetailsData,
   PetDetailsData,
   QuoteDetailsData,
   SuperValuCoverData,
+  UkPaymentDetailsData,
 } from '../types/testData';
-import type { CtmRiskScenarioConfig } from '../apps/ctm/flows/CtmToIypFlow';
 
 export const iypData = {
   pets: iypPetDetails as PetDetailsData,
   quotes: iypQuoteDetails as QuoteDetailsData,
   personal: iypPersonalDetails as PersonalDetailsData,
-  payment: iypPaymentDetails as PaymentDetailsData,
+  payment: iypPaymentDetails as UkPaymentDetailsData,
   card: iypCardDetails as CardDetailsData,
 };
 
@@ -40,19 +41,19 @@ export const ctmData = {
     multiPets: CtmRiskScenarioConfig;
   },
   personal: iypPersonalDetails as PersonalDetailsData,
-  payment: iypPaymentDetails as PaymentDetailsData,
+  payment: iypPaymentDetails as UkPaymentDetailsData,
 };
 
 export const petDirectData = {
   pets: petDirectPetDetails as PetDetailsData,
   quotes: petDirectQuoteDetails as QuoteDetailsData,
   personal: petDirectPersonalDetails as PersonalDetailsData,
-  payment: petDirectPaymentDetails as PaymentDetailsData,
+  payment: petDirectPaymentDetails as IePaymentDetailsData,
 };
 
 export const supervaluData = {
   pets: supervaluPetDetails as PetDetailsData,
   cover: supervaluCoverDetails as SuperValuCoverData,
   personal: supervaluPersonalDetails as PersonalDetailsData,
-  payment: supervaluPaymentDetails as PaymentDetailsData,
+  payment: supervaluPaymentDetails as IePaymentDetailsData,
 };

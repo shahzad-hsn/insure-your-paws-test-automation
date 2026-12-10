@@ -5,7 +5,7 @@ test.describe('SuperValu Ireland Direct Debit Checkout', () => {
   test.describe('Monthly Direct Debit', () => {
     test(
       'Verify that Monthly Direct Debit completes successfully for single pet',
-      { tag: ['@e2e', '@supervalu', '@direct-debit'] },
+      { tag: ['@smoke', '@supervalu', '@direct-debit'] },
       async ({ supervaluFlow }) => {
         const { petNames } = await supervaluFlow.reachSummaryAndPayment(
           supervaluData.pets.singlePet,

@@ -1,3 +1,5 @@
+import { escapeRegex } from '../utils/stringUtils';
+
 export type BrandKey = 'iyp-direct' | 'iyp-ctm' | 'pet-direct' | 'supervalu';
 
 export type CurrencyCode = 'GBP' | 'EUR';
@@ -21,7 +23,8 @@ export const BRANDS: Record<BrandKey, BrandConfig> = {
     key: 'iyp-direct',
     displayName: 'IYP Direct (UK)',
     jiraStory: 'PET-2526',
-    baseURL: process.env.IYP_BASE_URL || process.env.BASE_URL || 'https://staging.insureyourpaws.co.uk/',
+    baseURL:
+      process.env.IYP_BASE_URL || process.env.BASE_URL || 'https://staging.insureyourpaws.co.uk/',
     entryPath: '/',
     currency: 'GBP',
     currencySymbol: '£',
@@ -73,6 +76,5 @@ export function getBrandConfig(key: BrandKey): BrandConfig {
 
 /** Builds a currency-aware price regex (e.g. /£[\d,]+\.\d{2}/ or /€[\d,]+\.\d{2}/). */
 export function priceRegex(symbol: CurrencySymbol): RegExp {
-  const escaped = symbol.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  return new RegExp(`${escaped}\\s?[\\d,]+\\.\\d{2}`);
+  return new RegExp(`${escapeRegex(symbol)}\\s?[\\d,]+\\.\\d{2}`);
 }

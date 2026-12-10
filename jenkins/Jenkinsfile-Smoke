@@ -210,13 +210,13 @@ uat     — https://uat.insureyourpaws.co.uk/ (UI may differ from staging journe
                                     export CI=true
                                     export BASE_URL='${env.BASE_URL}'
                                     # HTTP_USERNAME / HTTP_PASSWORD come from withCredentials
-                                    npx playwright test --project=smoke --workers=${params.WORKERS} 2>&1 | tee smoke-test-output.log
+                                    npx playwright test --project=iyp-direct --grep @smoke --workers=${params.WORKERS} 2>&1 | tee smoke-test-output.log
                                 """
                             } else {
                                 bat """
                                     set CI=true
                                     set BASE_URL=${env.BASE_URL}
-                                    npx playwright test --project=smoke --workers=${params.WORKERS} > smoke-test-output.log 2>&1
+                                    npx playwright test --project=iyp-direct --grep @smoke --workers=${params.WORKERS} > smoke-test-output.log 2>&1
                                     type smoke-test-output.log
                                     exit /b %ERRORLEVEL%
                                 """

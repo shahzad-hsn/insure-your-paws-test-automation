@@ -2,6 +2,7 @@ import { defineConfig } from '@playwright/test';
 import dotenv from 'dotenv';
 import { Status } from 'allure-js-commons';
 import { BRANDS } from './config/brands';
+import { TIMEOUTS } from './config/timeouts';
 import type { BrandProjectOptions } from './fixtures/test';
 
 dotenv.config({ quiet: true });
@@ -10,16 +11,20 @@ const isCI = !!process.env.CI;
 const environment = process.env.TEST_ENV || 'staging';
 
 export default defineConfig<BrandProjectOptions>({
-  timeout: 180000,
+  timeout: TIMEOUTS.test,
   expect: {
-    timeout: 15000,
+    timeout: TIMEOUTS.expect,
   },
   testDir: './tests',
-  fullyParallel: true,
+  // Keep tests inside each spec file sequential (without skipping on failure),
+  // while allowing different spec files / brand projects to run in parallel across workers.
+  fullyParallel: false,
   forbidOnly: isCI,
   retries: isCI ? 1 : 0,
-  workers: Number(process.env.PW_WORKERS) || (isCI ? 2 : 1),
+  workers: Number(process.env.PW_WORKERS) || 2,
   grep: process.env.GREP ? new RegExp(process.env.GREP) : undefined,
+  globalSetup: './config/globalSetup.ts',
+  globalTeardown: './config/globalTeardown.ts',
   reporter: [
     ['list'],
     ['html', { open: 'never' }],
@@ -49,7 +54,8 @@ export default defineConfig<BrandProjectOptions>({
           {
             name: 'Environment Access / WAF / VPN Block',
             matchedStatuses: [Status.FAILED, Status.BROKEN],
-            messageRegex: '.*(Cloudflare WAF|Sorry, you have been blocked|HTTP 403).*',
+            messageRegex:
+              '.*(Cloudflare WAF|Sorry, you have been blocked|HTTP 403|Something went wrong).*',
           },
           {
             name: 'API / Network Failures',
@@ -68,20 +74,18 @@ export default defineConfig<BrandProjectOptions>({
         ],
       },
     ],
-    ...(isCI
-      ? ([['junit', { outputFile: 'test-results/junit.xml' }]] as const)
-      : []),
+    ...(isCI ? ([['junit', { outputFile: 'test-results/junit.xml' }]] as const) : []),
   ],
   use: {
     headless: isCI,
-    actionTimeout: 15000,
-    navigationTimeout: 60000,
+    actionTimeout: TIMEOUTS.action,
+    navigationTimeout: TIMEOUTS.navigation,
     viewport: { width: 1440, height: 900 },
     // Playwright 1.57 trace zip finalization can stall teardown on Windows + Node 26;
-    // opt in via PW_TRACE=1 when needed (screenshot, video, error-context & Allure stay on).
+    // opt in via PW_TRACE=1. Video defaults off locally to avoid encoding overhead on passing runs.
     trace: process.env.PW_TRACE ? 'retain-on-failure' : 'off',
     screenshot: { mode: 'only-on-failure', fullPage: false },
-    video: 'retain-on-failure',
+    video: isCI || process.env.PW_VIDEO ? 'retain-on-failure' : 'off',
   },
   projects: [
     {
@@ -93,6 +97,15 @@ export default defineConfig<BrandProjectOptions>({
         baseURL: BRANDS['iyp-direct'].baseURL,
         locale: BRANDS['iyp-direct'].locale,
         testIdAttribute: 'data-id',
+        ...(process.env.HTTP_USERNAME
+          ? {
+              httpCredentials: {
+                username: process.env.HTTP_USERNAME,
+                password: process.env.HTTP_PASSWORD || '',
+                origin: new URL(BRANDS['iyp-direct'].baseURL).origin,
+              },
+            }
+          : {}),
       },
     },
     {

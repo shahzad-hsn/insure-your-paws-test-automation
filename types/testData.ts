@@ -81,7 +81,7 @@ export interface GoCardlessBillingDetails {
 export interface BankAccountDetails {
   sortCode?: string;
   accountNumber?: string;
-  /** Used by SEPA / Ireland Direct Debit mandates (e.g. IE29AIBK93115212345678). */
+  /** Used by SEPA / Ireland Direct Debit mandates (e.g. DE89370400440532013000). */
   iban?: string;
 }
 
@@ -97,9 +97,15 @@ export interface PayByBankPaymentData {
   billingDetails: GoCardlessBillingDetails;
 }
 
-export interface PaymentDetailsData {
+/** UK brands (IYP Direct & IYP via CTM) support Direct Debit + Annual Pay by Bank. */
+export interface UkPaymentDetailsData {
   directDebit: DirectDebitPaymentData;
-  payByBank?: PayByBankPaymentData;
+  payByBank: PayByBankPaymentData;
+}
+
+/** Ireland brands (Pet Direct IE & SuperValu IE) support SEPA Direct Debit. */
+export interface IePaymentDetailsData {
+  directDebit: DirectDebitPaymentData;
 }
 
 export interface CardPaymentDetails {
@@ -118,4 +124,10 @@ export interface SuperValuCoverData {
   /** Vet fee tier IDs on Step 3 ("2000" | "4000" | "6000"). */
   singlePetVetFeeTier: '2000' | '4000' | '6000';
   multiPetVetFeeTiers: Array<'2000' | '4000' | '6000'>;
+}
+
+export interface CtmRiskScenarioConfig {
+  riskScenarioName: string;
+  petNames: string[];
+  quotes?: QuoteScenario | QuoteScenario[];
 }

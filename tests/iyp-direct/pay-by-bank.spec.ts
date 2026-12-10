@@ -13,7 +13,7 @@ test.describe('Pay by Bank Checkout', () => {
           iypData.quotes.singlePetQuote,
         );
 
-        await payByBankFlow.completeAndVerifyAnnualPayByBank(iypData.payment.payByBank!, {
+        await payByBankFlow.completeAndVerifyAnnualPayByBank(iypData.payment.payByBank, {
           petNames,
         });
       },
@@ -29,7 +29,7 @@ test.describe('Pay by Bank Checkout', () => {
           iypData.quotes.multiPetQuotes,
         );
 
-        await payByBankFlow.completeAndVerifyAnnualPayByBank(iypData.payment.payByBank!, {
+        await payByBankFlow.completeAndVerifyAnnualPayByBank(iypData.payment.payByBank, {
           petNames,
         });
       },

@@ -5,7 +5,7 @@ test.describe('Pet Direct Ireland Direct Debit Checkout', () => {
   test.describe('Monthly Direct Debit', () => {
     test(
       'Verify that Monthly Direct Debit completes successfully for single pet',
-      { tag: ['@e2e', '@pet-direct', '@direct-debit'] },
+      { tag: ['@smoke', '@pet-direct', '@direct-debit'] },
       async ({ journey, directDebitFlow }) => {
         const { quotedMonthly, petNames } = await journey.reachPaymentStep(
           petDirectData.pets.singlePet,
