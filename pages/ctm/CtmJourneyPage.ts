@@ -1,5 +1,5 @@
 import { expect, type Locator, type Page } from '@playwright/test';
-import { TIMEOUTS } from '../../config/timeouts';
+import { TIMEOUTS } from '@config/timeouts';
 import { CtmBasePage } from './CtmBasePage';
 
 const CTM_JOURNEY_LOCATORS = {

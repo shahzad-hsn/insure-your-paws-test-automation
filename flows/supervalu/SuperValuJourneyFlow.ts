@@ -1,18 +1,24 @@
 import { expect } from '@playwright/test';
-import { priceRegex, type BrandConfig } from '../../config/brands';
-import { recordBrandPolicyReceipt } from '../../utils/policyManifest';
-import { recordParameters, step } from '../../utils/reporting';
-import { literalRegex } from '../../utils/stringUtils';
-import { withIsolatedBillingEmail, withIsolatedUserEmail } from '../../utils/testDataFactory';
+import { priceRegex, type BrandConfig } from '@config/brands';
+import { recordBrandPolicyReceipt } from '@utils/policyManifest';
+import { recordParameters, step } from '@utils/reporting';
+import { literalRegex, parsePriceAmount } from '@utils/stringUtils';
+import { withIsolatedBillingEmail, withIsolatedUserEmail } from '@utils/testDataFactory';
 import type {
   MvcCoverPage,
-  MvcPaymentFrequency,
   MvcPetDetailsPage,
   MvcSummaryPaymentPage,
   MvcYourDetailsPage,
-  SuperValuVetFeeTier,
-} from '../../pages/supervalu';
-import type { DirectDebitPaymentData, PetScenario, UserScenario } from '../../types/testData';
+} from '@pages/supervalu';
+import type { PaymentFrequency, SuperValuVetFeeTier } from '@typings/domain';
+import type { DirectDebitPaymentData, PetScenario, UserScenario } from '@typings/testData';
+
+export interface SuperValuJourneyContext {
+  petNames: string[];
+  /** Captured from Step 3 on single-pet quotes (Step 3 shows per-pet prices on multi-pet). */
+  quotedMonthly?: string;
+  quotedAnnual?: string;
+}
 
 /**
  * End-to-end SuperValu Pet Insurance (Ireland, PetQuote MVC) orchestrator.
@@ -31,13 +37,13 @@ export class SuperValuJourneyFlow {
 
   /**
    * Walks SuperValu PetQuote Steps 1 -> 2 -> 3 (looping via Step 3 "Add Pet" for Pet 2..N,
-   * where PetQuote skips Step 2 automatically) -> Step 4 and accepts declarations.
+   * where PetQuote skips Step 2 automatically) -> Step 4, captures Step 3 prices, and accepts declarations.
    */
   async reachSummaryAndPayment(
     petsInput: PetScenario | PetScenario[],
     user: UserScenario,
     vetFeeTiersInput: SuperValuVetFeeTier | SuperValuVetFeeTier[] = '2000',
-  ): Promise<{ petNames: string[] }> {
+  ): Promise<SuperValuJourneyContext> {
     const isolatedUser = withIsolatedUserEmail(user, this.testRunTag);
     const pets = Array.isArray(petsInput) ? petsInput : [petsInput];
     const tiers = Array.isArray(vetFeeTiersInput) ? vetFeeTiersInput : [vetFeeTiersInput];
@@ -66,11 +72,18 @@ export class SuperValuJourneyFlow {
       await this.yourDetailsPage.submitToCoverStep();
     });
 
+    let singlePetMonthly: string | undefined;
+    let singlePetAnnual: string | undefined;
+
     await step(
       `Select €${tiers[0] ?? '2000'} vet fee tier for "${pets[0].name}" on Step 3`,
       async () => {
         await this.coverPage.verifyLoaded(pets[0].name);
         await this.coverPage.selectVetFeeTier(tiers[0] ?? '2000');
+        if (pets.length === 1) {
+          singlePetMonthly = await this.coverPage.getDisplayedMonthlyPrice();
+          singlePetAnnual = await this.coverPage.getDisplayedAnnualPrice();
+        }
       },
     );
 
@@ -94,16 +107,19 @@ export class SuperValuJourneyFlow {
       await this.summaryPaymentPage.acceptDeclarations();
     });
 
-    return { petNames };
+    return {
+      petNames,
+      quotedMonthly: singlePetMonthly,
+      quotedAnnual: singlePetAnnual,
+    };
   }
 
   /** Completes Step 4 Monthly Direct Debit via GoCardless and records the policy receipt. */
   async completeAndVerifyMonthlyDirectDebit(
     rawData: DirectDebitPaymentData,
-    petNames: string[] = [],
+    context: SuperValuJourneyContext,
   ): Promise<void> {
     const data = withIsolatedBillingEmail(rawData, this.testRunTag);
-    const currencyPattern = priceRegex(this.brand.currencySymbol);
     let monthlyPrice = '';
 
     await recordParameters({
@@ -113,26 +129,24 @@ export class SuperValuJourneyFlow {
     });
 
     await step(`Select Pay monthly and payment day (${data.monthlyPaymentDay})`, async () => {
-      monthlyPrice = await this.summaryPaymentPage.getFrequencyDisplayedPrice('monthly');
-      if (monthlyPrice) {
-        expect(monthlyPrice).toMatch(currencyPattern);
-      }
+      const prices = await this.verifyStep4Prices(context);
+      monthlyPrice = prices.monthlyPrice;
+
       const chosenDay = await this.summaryPaymentPage.selectMonthlyDirectDebit(
         data.monthlyPaymentDay,
       );
       expect(chosenDay).toMatch(literalRegex(data.monthlyPaymentDay));
     });
 
-    await this.completeGoCardlessDirectDebit('monthly', data, petNames, monthlyPrice);
+    await this.completeGoCardlessDirectDebit('monthly', data, context.petNames, monthlyPrice);
   }
 
   /** Completes Step 4 Annual Direct Debit via GoCardless and records the policy receipt. */
   async completeAndVerifyAnnualDirectDebit(
     rawData: DirectDebitPaymentData,
-    petNames: string[] = [],
+    context: SuperValuJourneyContext,
   ): Promise<void> {
     const data = withIsolatedBillingEmail(rawData, this.testRunTag);
-    const currencyPattern = priceRegex(this.brand.currencySymbol);
     let annualPrice = '';
 
     await recordParameters({
@@ -141,32 +155,67 @@ export class SuperValuJourneyFlow {
     });
 
     await step('Select Pay annually and choose Direct Debit method', async () => {
-      annualPrice = await this.summaryPaymentPage.getFrequencyDisplayedPrice('annual');
-      if (annualPrice) {
-        expect(annualPrice).toMatch(currencyPattern);
-      }
+      const prices = await this.verifyStep4Prices(context);
+      annualPrice = prices.annualPrice;
+
       await this.summaryPaymentPage.selectAnnualDirectDebit();
     });
 
-    await this.completeGoCardlessDirectDebit('annual', data, petNames, annualPrice);
+    await this.completeGoCardlessDirectDebit('annual', data, context.petNames, annualPrice);
+  }
+
+  /**
+   * Unconditionally verifies Step 4 monthly & annual EUR prices (zero conditional skips):
+   * - Both prices must match the currency regex.
+   * - Single-pet quotes must match Step 3's captured monthly & annual totals exactly.
+   * - Annual total must reconcile to `12 × monthly` within rounding tolerance (`€0.25`).
+   */
+  private async verifyStep4Prices(
+    context: SuperValuJourneyContext,
+  ): Promise<{ monthlyPrice: string; annualPrice: string }> {
+    const currencyPattern = priceRegex(this.brand.currencySymbol);
+    const monthlyPrice = await this.summaryPaymentPage.getFrequencyDisplayedPrice('monthly');
+    const annualPrice = await this.summaryPaymentPage.getFrequencyDisplayedPrice('annual');
+
+    expect(monthlyPrice).toMatch(currencyPattern);
+    expect(annualPrice).toMatch(currencyPattern);
+
+    if (context.quotedMonthly) {
+      expect(monthlyPrice).toBe(context.quotedMonthly);
+    }
+    if (context.quotedAnnual) {
+      expect(annualPrice).toBe(context.quotedAnnual);
+    }
+
+    expect(
+      Math.abs(parsePriceAmount(annualPrice) - parsePriceAmount(monthlyPrice) * 12),
+      `Expected SuperValu annual price (${annualPrice}) to match 12 × monthly (${monthlyPrice}) within rounding.`,
+    ).toBeLessThanOrEqual(0.25);
+
+    return { monthlyPrice, annualPrice };
   }
 
   /**
    * Shared Step 4 GoCardless SEPA Direct Debit checkout sequence for both Monthly and Annual
-   * SuperValu flows: launch drop-in -> submit Irish billing details -> complete SEPA mandate ->
-   * verify policy confirmation -> record policy receipt.
+   * SuperValu flows: launch drop-in -> verify amount/mandate notice -> submit Irish billing ->
+   * complete SEPA mandate -> verify 1 policy per pet on `/DirectDebit/Confirmation` -> record receipt.
    */
   private async completeGoCardlessDirectDebit(
-    frequency: MvcPaymentFrequency,
+    frequency: PaymentFrequency,
     data: DirectDebitPaymentData,
     petNames: string[],
     displayedAmount: string,
   ): Promise<void> {
     const label = frequency === 'monthly' ? 'Monthly Direct Debit' : 'Annual Direct Debit';
+    const expectedPetCount = Math.max(petNames.length, 1);
 
     const launchResult = await step(
-      `Launch GoCardless Drop-in for ${label}`,
-      async () => await this.summaryPaymentPage.launchDirectDebitDropin(frequency),
+      `Launch GoCardless Drop-in for ${label} and verify amount / mandate notice`,
+      async () => {
+        const result = await this.summaryPaymentPage.launchDirectDebitDropin(frequency);
+        await this.summaryPaymentPage.goCardless.verifyQuotedAmountOrMandateNotice(displayedAmount);
+        return result;
+      },
     );
 
     await step('Submit Irish billing details inside GoCardless Drop-in', async () => {
@@ -174,7 +223,7 @@ export class SuperValuJourneyFlow {
     });
 
     await step('Complete Direct Debit bank authorisation / SEPA mandate', async () => {
-      await this.summaryPaymentPage.goCardless.authoriseBankOrCompleteMandate(
+      await this.summaryPaymentPage.goCardless.bankAuth.authoriseBankOrCompleteMandate(
         data.billingDetails.email,
         data.bankAccount,
         'direct-debit',
@@ -182,18 +231,18 @@ export class SuperValuJourneyFlow {
     });
 
     const policyNumbers = await step(
-      'Verify SuperValu policy confirmation page',
-      async () => await this.summaryPaymentPage.verifyPolicyIssuedSuccess(),
+      `Verify SuperValu policy confirmation page (${expectedPetCount} policy/policies)`,
+      async () => await this.summaryPaymentPage.verifyPolicyIssuedSuccess(expectedPetCount),
     );
 
     await recordBrandPolicyReceipt(this.brand, {
       paymentMethod: label,
       frequency,
       petNames,
-      amount: displayedAmount || undefined,
+      amount: displayedAmount,
       billingRequestId: launchResult.billingRequestId,
       billingRequestFlowId: launchResult.billingRequestFlowId,
-      policyNumbers: policyNumbers.length > 0 ? policyNumbers : launchResult.policyNumbers,
+      policyNumbers,
     });
   }
 }

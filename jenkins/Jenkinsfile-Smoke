@@ -90,13 +90,6 @@ uat     — https://uat.insureyourpaws.co.uk/ (UI may differ from staging journe
             }
         }
 
-        stage('Production Safety Check') {
-            when { expression { params.ENVIRONMENT == 'prod' } }
-            steps {
-                error('Smoke Jenkinsfile does not allow prod. Use staging or uat only.')
-            }
-        }
-
         stage('Install Dependencies') {
             steps {
                 script {
@@ -138,13 +131,23 @@ uat     — https://uat.insureyourpaws.co.uk/ (UI may differ from staging journe
 
         stage('Typecheck') {
             steps {
-                catchError(buildResult: 'UNSTABLE', stageResult: 'UNSTABLE') {
-                    script {
-                        if (isUnix()) {
-                            sh 'npm run typecheck'
-                        } else {
-                            bat 'npm run typecheck'
-                        }
+                script {
+                    if (isUnix()) {
+                        sh 'npm run typecheck'
+                    } else {
+                        bat 'npm run typecheck'
+                    }
+                }
+            }
+        }
+
+        stage('Lint') {
+            steps {
+                script {
+                    if (isUnix()) {
+                        sh 'npm run lint'
+                    } else {
+                        bat 'npm run lint'
                     }
                 }
             }
@@ -186,8 +189,17 @@ uat     — https://uat.insureyourpaws.co.uk/ (UI may differ from staging journe
                         } else {
                             bat """
                                 if "%HTTP_USERNAME%"=="" exit /b 1
-                                curl -s -o NUL -w "%%{http_code}" -u "%HTTP_USERNAME%:%HTTP_PASSWORD%" "${env.BASE_URL}" > auth-status.txt
-                                type auth-status.txt
+                                if "%HTTP_PASSWORD%"=="" exit /b 1
+                                for /f %%S in ('curl -s -o NUL -w "%%{http_code}" -u "%HTTP_USERNAME%:%HTTP_PASSWORD%" "${env.BASE_URL}"') do set HTTP_CODE=%%S
+                                echo Auth probe HTTP status: %HTTP_CODE%
+                                if "%HTTP_CODE%"=="401" (
+                                  echo ERROR: Apache rejected iyp-basic-auth for ${env.BASE_URL}
+                                  exit /b 1
+                                )
+                                if "%HTTP_CODE%"=="403" (
+                                  echo ERROR: Apache rejected iyp-basic-auth for ${env.BASE_URL}
+                                  exit /b 1
+                                )
                             """
                         }
                     }
@@ -273,6 +285,7 @@ uat     — https://uat.insureyourpaws.co.uk/ (UI may differ from staging journe
                     archiveArtifacts artifacts: 'playwright-report/**/*', allowEmptyArchive: true, fingerprint: true
                     archiveArtifacts artifacts: 'allure-results/**/*', allowEmptyArchive: true, fingerprint: true
                     archiveArtifacts artifacts: 'allure-report/**/*', allowEmptyArchive: true, fingerprint: true
+                    archiveArtifacts artifacts: 'reports/**/*', allowEmptyArchive: true, fingerprint: true
                     archiveArtifacts artifacts: 'test-results/**/*', allowEmptyArchive: true, fingerprint: true
                     archiveArtifacts artifacts: 'smoke-test-output.log', allowEmptyArchive: true
 

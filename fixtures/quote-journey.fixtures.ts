@@ -1,24 +1,34 @@
 import {
-  HomePage,
-  PaymentPage,
-  PetDetailsPage,
-  QuotePage,
-  SummaryPage,
-} from '../pages/quote-journey';
+  IypHomePage,
+  IypPaymentPage,
+  IypPetDetailsPage,
+  IypQuotePage,
+  IypSummaryPage,
+  PetDirectHomePage,
+  PetDirectPaymentPage,
+  PetDirectPetDetailsPage,
+  PetDirectQuotePage,
+  PetDirectSummaryPage,
+  type IHomePage,
+  type IPaymentPage,
+  type IPetDetailsPage,
+  type IQuotePage,
+  type ISummaryPage,
+} from '@pages/quote-journey';
 import {
   CardPaymentFlow,
   DirectDebitFlow,
   PayByBankFlow,
   QuoteJourneyFlow,
-} from '../flows/quote-journey';
+} from '@flows/quote-journey';
 import { baseTest } from './base.fixtures';
 
 export type QuoteJourneyFixtures = {
-  homePage: HomePage;
-  petDetailsPage: PetDetailsPage;
-  quotePage: QuotePage;
-  summaryPage: SummaryPage;
-  paymentPage: PaymentPage;
+  homePage: IHomePage;
+  petDetailsPage: IPetDetailsPage;
+  quotePage: IQuotePage;
+  summaryPage: ISummaryPage;
+  paymentPage: IPaymentPage;
   journey: QuoteJourneyFlow;
   directDebitFlow: DirectDebitFlow;
   payByBankFlow: PayByBankFlow;
@@ -26,24 +36,34 @@ export type QuoteJourneyFixtures = {
 };
 
 /**
- * Playwright fixtures wiring the shared Quote Journey pages & checkout flows
- * (used by `iyp-direct`, `pet-direct`, and `iyp-ctm` post-handoff).
+ * Playwright fixtures wiring the brand-specific Quote Journey pages (`Iyp*Page` for UK,
+ * `PetDirect*Page` for Ireland v2) behind shared interfaces into brand-agnostic checkout flows.
  */
 export const quoteJourneyTest = baseTest.extend<QuoteJourneyFixtures>({
   homePage: async ({ page, brandKey }, use) => {
-    await use(new HomePage(page, brandKey));
+    await use(brandKey === 'pet-direct' ? new PetDirectHomePage(page) : new IypHomePage(page));
   },
   petDetailsPage: async ({ page, brandKey }, use) => {
-    await use(new PetDetailsPage(page, brandKey));
+    await use(
+      brandKey === 'pet-direct' ? new PetDirectPetDetailsPage(page) : new IypPetDetailsPage(page),
+    );
   },
   quotePage: async ({ page, brand }, use) => {
-    await use(new QuotePage(page, brand.key, brand.currencySymbol));
+    await use(
+      brand.key === 'pet-direct'
+        ? new PetDirectQuotePage(page, brand.currencySymbol)
+        : new IypQuotePage(page, brand.currencySymbol),
+    );
   },
   summaryPage: async ({ page, brandKey }, use) => {
-    await use(new SummaryPage(page, brandKey));
+    await use(
+      brandKey === 'pet-direct' ? new PetDirectSummaryPage(page) : new IypSummaryPage(page),
+    );
   },
   paymentPage: async ({ page, brandKey }, use) => {
-    await use(new PaymentPage(page, brandKey));
+    await use(
+      brandKey === 'pet-direct' ? new PetDirectPaymentPage(page) : new IypPaymentPage(page),
+    );
   },
   journey: async (
     { brand, testRunTag, homePage, petDetailsPage, quotePage, summaryPage, paymentPage },

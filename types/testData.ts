@@ -1,3 +1,5 @@
+import type { SuperValuVetFeeTier } from './domain';
+
 export type PetType = 'cat' | 'dog';
 export type BreedType = 'pedigree' | 'cross' | 'moggie';
 export type PetGender = 'male' | 'female';
@@ -122,12 +124,11 @@ export interface CardDetailsData {
 
 export interface SuperValuCoverData {
   /** Vet fee tier IDs on Step 3 ("2000" | "4000" | "6000"). */
-  singlePetVetFeeTier: '2000' | '4000' | '6000';
-  multiPetVetFeeTiers: Array<'2000' | '4000' | '6000'>;
+  singlePetVetFeeTier: SuperValuVetFeeTier;
+  multiPetVetFeeTiers: SuperValuVetFeeTier[];
 }
 
 export interface CtmRiskScenarioConfig {
   riskScenarioName: string;
   petNames: string[];
-  quotes?: QuoteScenario | QuoteScenario[];
 }

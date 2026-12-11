@@ -1,14 +1,76 @@
-import { defineConfig } from '@playwright/test';
+import { defineConfig, type PlaywrightTestProject } from '@playwright/test';
 import dotenv from 'dotenv';
 import { Status } from 'allure-js-commons';
-import { BRANDS } from './config/brands';
+import { BRANDS, type BrandKey } from './config/brands';
 import { TIMEOUTS } from './config/timeouts';
 import type { BrandProjectOptions } from './fixtures/test';
 
 dotenv.config({ quiet: true });
 
+// Suppress Node's [DEP0205] module.register() warning across spawned Playwright worker processes.
+if (!process.env.NODE_OPTIONS?.includes('--no-deprecation')) {
+  process.env.NODE_OPTIONS = [process.env.NODE_OPTIONS, '--no-deprecation']
+    .filter(Boolean)
+    .join(' ');
+}
+
 const isCI = !!process.env.CI;
 const environment = process.env.TEST_ENV || 'staging';
+
+interface BasicAuthEnvVars {
+  usernameVar: string;
+  passwordVar: string;
+}
+
+/** Local: real Chrome maximized. CI: bundled Chromium (no system Chrome required). */
+function browserProjectUse(ci: boolean) {
+  if (ci) {
+    return {
+      browserName: 'chromium' as const,
+      viewport: { width: 1440, height: 900 },
+      launchOptions: {
+        args: ['--disable-features=VizDisplayCompositor'],
+      },
+    };
+  }
+  return {
+    channel: 'chrome' as const,
+    viewport: null,
+    launchOptions: {
+      args: ['--start-maximized', '--disable-features=VizDisplayCompositor'],
+    },
+  };
+}
+
+/** Builds a standardized Playwright project entry for a brand from `config/brands.ts`. */
+function createBrandProject(
+  brandKey: BrandKey,
+  basicAuth?: BasicAuthEnvVars,
+): PlaywrightTestProject<BrandProjectOptions> {
+  const brand = BRANDS[brandKey];
+  const username = basicAuth ? process.env[basicAuth.usernameVar] : undefined;
+  const password = basicAuth ? process.env[basicAuth.passwordVar] || '' : '';
+
+  return {
+    name: brandKey,
+    testDir: `./tests/${brandKey}`,
+    use: {
+      ...browserProjectUse(isCI),
+      brandKey,
+      baseURL: brand.baseURL,
+      locale: brand.locale,
+      ...(username
+        ? {
+            httpCredentials: {
+              username,
+              password,
+              origin: new URL(brand.baseURL).origin,
+            },
+          }
+        : {}),
+    },
+  };
+}
 
 export default defineConfig<BrandProjectOptions>({
   timeout: TIMEOUTS.test,
@@ -20,13 +82,14 @@ export default defineConfig<BrandProjectOptions>({
   // while allowing different spec files / brand projects to run in parallel across workers.
   fullyParallel: false,
   forbidOnly: isCI,
+  // Note: E2E checkout tests create real staging policies; set retries to 0 if duplicate
+  // policies on retry are undesirable for a given CI run.
   retries: isCI ? 1 : 0,
   workers: Number(process.env.PW_WORKERS) || 2,
-  grep: process.env.GREP ? new RegExp(process.env.GREP) : undefined,
   globalSetup: './config/globalSetup.ts',
   globalTeardown: './config/globalTeardown.ts',
   reporter: [
-    ['list'],
+    ['./utils/cleanConsoleReporter.ts'],
     ['html', { open: 'never' }],
     [
       'allure-playwright',
@@ -80,94 +143,22 @@ export default defineConfig<BrandProjectOptions>({
     headless: isCI,
     actionTimeout: TIMEOUTS.action,
     navigationTimeout: TIMEOUTS.navigation,
-    viewport: { width: 1440, height: 900 },
-    // Playwright 1.57 trace zip finalization can stall teardown on Windows + Node 26;
+    // Playwright 1.57 trace zip finalization can stall teardown on Windows;
     // opt in via PW_TRACE=1. Video defaults off locally to avoid encoding overhead on passing runs.
     trace: process.env.PW_TRACE ? 'retain-on-failure' : 'off',
     screenshot: { mode: 'only-on-failure', fullPage: false },
     video: isCI || process.env.PW_VIDEO ? 'retain-on-failure' : 'off',
   },
   projects: [
-    {
-      name: 'iyp-direct',
-      testDir: './tests/iyp-direct',
-      use: {
-        ...browserProjectUse(isCI),
-        brandKey: 'iyp-direct',
-        baseURL: BRANDS['iyp-direct'].baseURL,
-        locale: BRANDS['iyp-direct'].locale,
-        testIdAttribute: 'data-id',
-        ...(process.env.HTTP_USERNAME
-          ? {
-              httpCredentials: {
-                username: process.env.HTTP_USERNAME,
-                password: process.env.HTTP_PASSWORD || '',
-                origin: new URL(BRANDS['iyp-direct'].baseURL).origin,
-              },
-            }
-          : {}),
-      },
-    },
-    {
-      name: 'iyp-ctm',
-      testDir: './tests/iyp-ctm',
-      use: {
-        ...browserProjectUse(isCI),
-        brandKey: 'iyp-ctm',
-        baseURL: BRANDS['iyp-ctm'].baseURL,
-        locale: BRANDS['iyp-ctm'].locale,
-        testIdAttribute: 'data-id',
-        ...(process.env.CTM_HTTP_USERNAME
-          ? {
-              httpCredentials: {
-                username: process.env.CTM_HTTP_USERNAME,
-                password: process.env.CTM_HTTP_PASSWORD || '',
-                origin: new URL(BRANDS['iyp-ctm'].baseURL).origin,
-              },
-            }
-          : {}),
-      },
-    },
-    {
-      name: 'pet-direct',
-      testDir: './tests/pet-direct',
-      use: {
-        ...browserProjectUse(isCI),
-        brandKey: 'pet-direct',
-        baseURL: BRANDS['pet-direct'].baseURL,
-        locale: BRANDS['pet-direct'].locale,
-        testIdAttribute: 'data-id',
-      },
-    },
-    {
-      name: 'supervalu',
-      testDir: './tests/supervalu',
-      use: {
-        ...browserProjectUse(isCI),
-        brandKey: 'supervalu',
-        baseURL: BRANDS.supervalu.baseURL,
-        locale: BRANDS.supervalu.locale,
-      },
-    },
+    createBrandProject('iyp-direct', {
+      usernameVar: 'HTTP_USERNAME',
+      passwordVar: 'HTTP_PASSWORD',
+    }),
+    createBrandProject('iyp-ctm', {
+      usernameVar: 'CTM_HTTP_USERNAME',
+      passwordVar: 'CTM_HTTP_PASSWORD',
+    }),
+    createBrandProject('pet-direct'),
+    createBrandProject('supervalu'),
   ],
 });
-
-/** Local: real Chrome maximized. CI: bundled Chromium (no system Chrome required). */
-function browserProjectUse(ci: boolean) {
-  if (ci) {
-    return {
-      browserName: 'chromium' as const,
-      viewport: { width: 1440, height: 900 },
-      launchOptions: {
-        args: ['--disable-features=VizDisplayCompositor'],
-      },
-    };
-  }
-  return {
-    channel: 'chrome' as const,
-    viewport: null,
-    launchOptions: {
-      args: ['--start-maximized', '--disable-features=VizDisplayCompositor'],
-    },
-  };
-}

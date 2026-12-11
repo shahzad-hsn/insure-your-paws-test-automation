@@ -1,7 +1,7 @@
 import * as allure from 'allure-js-commons';
 import { ContentType, Severity } from 'allure-js-commons';
 import type { Page, TestInfo } from '@playwright/test';
-import type { BrandConfig } from '../config/brands';
+import type { BrandConfig } from '@config/brands';
 
 /**
  * Automatically populates Allure Suites, Behaviors (`epic`, `feature`, `story`),
@@ -38,13 +38,11 @@ export async function applyAutoAllureMetadata(
   const severityAnnotation = testInfo.annotations.find((a) => a.type === 'severity')?.description;
   const severity =
     (severityAnnotation as Severity | undefined) ??
-    (testInfo.tags.includes('@smoke') || testInfo.tags.includes('@e2e')
-      ? Severity.BLOCKER
-      : Severity.NORMAL);
+    (testInfo.tags.includes('@smoke') ? Severity.BLOCKER : Severity.CRITICAL);
   await allure.severity(severity);
 
   const layer =
-    testInfo.tags.includes('@e2e') || testInfo.tags.includes('@smoke')
+    testInfo.tags.includes('@smoke') || testInfo.tags.includes('@regression')
       ? 'e2e'
       : testInfo.tags.includes('@integration')
         ? 'integration'
@@ -78,12 +76,13 @@ export async function attachText(name: string, text: string): Promise<void> {
 
 /**
  * Captures contextual failure diagnostics (active page URL, all open tab URLs,
- * and console errors) for Allure + Playwright reports.
+ * console errors, and failed/4xx/5xx HTTP requests) for Allure + Playwright reports.
  */
 export async function attachFailureDiagnostics(
   page: Page,
   testInfo: TestInfo,
   consoleErrors: string[] = [],
+  failedRequests: string[] = [],
 ): Promise<void> {
   if (testInfo.status === testInfo.expectedStatus) {
     return;
@@ -104,5 +103,6 @@ export async function attachFailureDiagnostics(
     activeUrl: page.isClosed() ? '(closed)' : page.url(),
     openTabs,
     consoleErrors,
+    failedRequests,
   });
 }

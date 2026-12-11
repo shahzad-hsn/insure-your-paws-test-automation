@@ -1,7 +1,7 @@
 import { expect, type FrameLocator, type Locator, type Page } from '@playwright/test';
-import { TIMEOUTS } from '../config/timeouts';
-import { BasePage } from '../pages/BasePage';
-import type { BankAccountDetails } from '../types/testData';
+import { TIMEOUTS } from '@config/timeouts';
+import { waitForAnyVisible, withNewTab } from '@utils/waits';
+import type { BankAccountDetails } from '@typings/testData';
 
 export type BankAuthMode = 'direct-debit' | 'pay-by-bank';
 
@@ -24,11 +24,11 @@ const GOCARDLESS_BANK_LOCATORS = {
 } as const;
 
 /**
- * Handles GoCardless Drop-in Screen 2 flows:
+ * Handles GoCardless Drop-in Screen 2 flows using composition (`utils/waits.ts`):
  * - Screen 2A: Mandate-only Bank Details (UK Sort Code + Account Number OR Ireland SEPA IBAN)
  * - Screen 2B: Open Banking / Instant Bank Pay (Success Bank selection + New-Tab authorisation)
  */
-export class GoCardlessBankAuth extends BasePage {
+export class GoCardlessBankAuth {
   private readonly sortCodeInput: Locator;
   private readonly accountNumberInput: Locator;
   private readonly ibanInput: Locator;
@@ -43,11 +43,9 @@ export class GoCardlessBankAuth extends BasePage {
   private readonly bankAuthLinkButton: Locator;
 
   constructor(
-    page: Page,
+    private readonly page: Page,
     private readonly frame: FrameLocator,
   ) {
-    super(page);
-
     this.sortCodeInput = frame.locator(GOCARDLESS_BANK_LOCATORS.sortCodeInput);
     this.accountNumberInput = frame.locator(GOCARDLESS_BANK_LOCATORS.accountNumberInput);
     this.ibanInput = frame.locator(GOCARDLESS_BANK_LOCATORS.ibanInput).first();
@@ -97,7 +95,7 @@ export class GoCardlessBankAuth extends BasePage {
    * submit buttons are never triggered by mistake), and confirms "Set up this Direct Debit".
    */
   async completeMandateBankDetailsAndConfirm(bank: BankAccountDetails): Promise<void> {
-    const mode = await this.waitForAnyVisible(
+    const mode = await waitForAnyVisible(
       [
         { key: 'uk', locator: this.sortCodeInput },
         { key: 'sepa', locator: this.ibanInput },
@@ -134,7 +132,7 @@ export class GoCardlessBankAuth extends BasePage {
    * already preselected, and verifies both the bank heading and auth CTA are visible.
    */
   async verifySuccessBankPreselectedOrSelect(): Promise<void> {
-    await this.waitForAnyVisible(
+    await waitForAnyVisible(
       [
         { key: 'auth-link', locator: this.bankAuthLinkButton },
         { key: 'choose-bank', locator: this.chooseBankButton },
@@ -150,7 +148,7 @@ export class GoCardlessBankAuth extends BasePage {
 
   /** Opens the GoCardless institution picker, filters by `searchQuery`, and clicks `bankName`. */
   async selectSandboxBank(bankName: string | RegExp, searchQuery?: string): Promise<void> {
-    const trigger = await this.waitForAnyVisible(
+    const trigger = await waitForAnyVisible(
       [
         { key: 'choose', locator: this.chooseBankButton },
         { key: 'change', locator: this.changeBankButton },
@@ -182,7 +180,8 @@ export class GoCardlessBankAuth extends BasePage {
   }
 
   /**
-   * Automatically adapts to whichever Screen 2 GoCardless presents for the current brand:
+   * Intentionally adaptive to whichever Screen 2 GoCardless sandbox presents (sandbox flows
+   * can vary between Open Banking and mandate entry depending on merchant/region configuration):
    * - Direct mandate form (UK BACS or Ireland SEPA IBAN) -> completes bank details + confirms.
    * - Open Banking / Instant Bank Pay -> ensures Success Bank is selected and completes new-tab auth.
    */
@@ -191,7 +190,7 @@ export class GoCardlessBankAuth extends BasePage {
     bank: BankAccountDetails,
     mode: BankAuthMode = 'direct-debit',
   ): Promise<void> {
-    const nextScreen = await this.waitForAnyVisible(
+    const nextScreen = await waitForAnyVisible(
       [
         { key: 'open-banking', locator: this.bankAuthLinkButton },
         { key: 'choose-bank', locator: this.chooseBankButton },
@@ -222,7 +221,8 @@ export class GoCardlessBankAuth extends BasePage {
     await expect(this.bankAuthLinkButton).toBeVisible();
     await this.bankAuthLinkButton.scrollIntoViewIfNeeded();
 
-    await this.withNewTab(
+    await withNewTab(
+      this.page,
       async () => {
         await this.bankAuthLinkButton.click();
       },

@@ -1,5 +1,5 @@
 import type { FrameLocator, Locator, Page } from '@playwright/test';
-import { TIMEOUTS } from '../config/timeouts';
+import { TIMEOUTS } from '@config/timeouts';
 
 const MENTION_ME_LOCATORS = {
   modal: '#mmModalReferrerStage1',

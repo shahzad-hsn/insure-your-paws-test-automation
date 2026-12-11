@@ -1,10 +1,11 @@
 import { expect } from '@playwright/test';
-import { priceRegex, type BrandConfig } from '../../config/brands';
-import { recordBrandPolicyReceipt } from '../../utils/policyManifest';
-import { recordParameters, step } from '../../utils/reporting';
-import { withIsolatedBillingEmail } from '../../utils/testDataFactory';
-import type { PaymentPage } from '../../pages/quote-journey';
-import type { PayByBankPaymentData } from '../../types/testData';
+import { priceRegex, type BrandConfig } from '@config/brands';
+import { recordBrandPolicyReceipt } from '@utils/policyManifest';
+import { recordParameters, step } from '@utils/reporting';
+import { parsePriceAmount } from '@utils/stringUtils';
+import { withIsolatedBillingEmail } from '@utils/testDataFactory';
+import type { IPaymentPage } from '@pages/quote-journey';
+import type { PayByBankPaymentData } from '@typings/testData';
 
 /**
  * Brand-agnostic Quote Journey Annual Pay by Bank (GoCardless Instant Bank Pay) orchestrator.
@@ -12,22 +13,24 @@ import type { PayByBankPaymentData } from '../../types/testData';
 export class PayByBankFlow {
   constructor(
     private readonly brand: BrandConfig,
-    private readonly paymentPage: PaymentPage,
+    private readonly paymentPage: IPaymentPage,
     private readonly testRunTag?: string,
   ) {}
 
   /**
-   * Executes Annual Pay by Bank on Step 4: selects Pay Annually -> Pay by bank,
-   * verifies the GoCardless Instant Bank Pay amount, completes Open Banking authorisation
-   * in a new tab, verifies policy confirmation, and records the policy receipt.
+   * Executes Annual Pay by Bank on Step 4: cross-checks Step 4 monthly & annual prices
+   * against Step 3's quoted monthly total, verifies the GoCardless Instant Bank Pay amount,
+   * completes Open Banking authorisation in a new tab, verifies 1 issued policy per pet,
+   * and records the policy receipt.
    */
   async completeAndVerifyAnnualPayByBank(
     data: PayByBankPaymentData,
-    options: { petNames?: string[] } = {},
+    options: { expectedQuotedMonthly?: string; petNames?: string[] } = {},
   ): Promise<void> {
     const { sandboxBank, billingDetails } = withIsolatedBillingEmail(data, this.testRunTag);
     const currencyPattern = priceRegex(this.brand.currencySymbol);
     const petNames = options.petNames ?? [];
+    const expectedPetCount = Math.max(petNames.length, 1);
 
     await recordParameters({
       brand: this.brand.key,
@@ -39,9 +42,19 @@ export class PayByBankFlow {
 
     let annualPrice = '';
 
-    await step('Select Pay annually and choose Pay by bank method', async () => {
+    await step('Select Pay annually and verify annual price against quoted monthly', async () => {
+      const monthlyPrice = await this.paymentPage.getFrequencyPriceText('monthly');
       annualPrice = await this.paymentPage.getFrequencyPriceText('annual');
+      expect(monthlyPrice).toMatch(currencyPattern);
       expect(annualPrice).toMatch(currencyPattern);
+
+      if (options.expectedQuotedMonthly) {
+        expect(monthlyPrice).toBe(options.expectedQuotedMonthly);
+      }
+      expect(
+        Math.abs(parsePriceAmount(annualPrice) - parsePriceAmount(monthlyPrice) * 12),
+        `Expected annual price (${annualPrice}) to match 12 × monthly (${monthlyPrice}) within rounding.`,
+      ).toBeLessThanOrEqual(0.25);
 
       await this.paymentPage.selectFrequency('annual');
       await this.paymentPage.selectAnnualMethod('Pay by bank');
@@ -61,13 +74,16 @@ export class PayByBankFlow {
     });
 
     await step(`Verify ${sandboxBank} is selected and authorise payment in new tab`, async () => {
-      await this.paymentPage.goCardless.verifySuccessBankPreselectedOrSelect();
-      await this.paymentPage.goCardless.authoriseBankInNewTab(billingDetails.email, 'pay-by-bank');
+      await this.paymentPage.goCardless.bankAuth.verifySuccessBankPreselectedOrSelect();
+      await this.paymentPage.goCardless.bankAuth.authoriseBankInNewTab(
+        billingDetails.email,
+        'pay-by-bank',
+      );
     });
 
     const confirmationPolicies = await step(
-      `Verify ${this.brand.displayName} policy confirmation page`,
-      async () => await this.paymentPage.verifyPolicyIssuedSuccess(),
+      `Verify ${this.brand.displayName} policy confirmation page (${expectedPetCount} policy/policies)`,
+      async () => await this.paymentPage.verifyPolicyIssuedSuccess(expectedPetCount),
     );
 
     await recordBrandPolicyReceipt(this.brand, {
@@ -77,8 +93,7 @@ export class PayByBankFlow {
       amount: annualPrice,
       billingRequestId: launchResult.billingRequestId,
       billingRequestFlowId: launchResult.billingRequestFlowId,
-      policyNumbers:
-        confirmationPolicies.length > 0 ? confirmationPolicies : launchResult.policyNumbers,
+      policyNumbers: confirmationPolicies,
     });
   }
 }

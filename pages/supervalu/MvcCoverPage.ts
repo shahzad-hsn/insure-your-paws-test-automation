@@ -1,14 +1,16 @@
 import { expect, type Locator, type Page } from '@playwright/test';
-import { TIMEOUTS } from '../../config/timeouts';
-import { extractPrice, literalRegex } from '../../utils/stringUtils';
+import { TIMEOUTS } from '@config/timeouts';
+import type { SuperValuVetFeeTier } from '@typings/domain';
+import { extractPrice, literalRegex } from '@utils/stringUtils';
 import { MvcBasePage } from './MvcBasePage';
 
-export type SuperValuVetFeeTier = '2000' | '4000' | '6000';
+export type { SuperValuVetFeeTier };
 
 const MVC_COVER_LOCATORS = {
   addPetButton: 'button.policy-btn',
   nextButton: '#btnStep3',
-  coverFormContainer: 'form[action*="Step4"], main, body',
+  selectedTierBox: '#selected.panel-cover-requirement',
+  selectedTierMonthlyPrice: '#selected.panel-cover-requirement .panel-cover-requirement-title',
 
   // Dynamic radio ID template
   vetFeeRadioId: (tier: SuperValuVetFeeTier) => `VetFee${tier}`,
@@ -22,14 +24,18 @@ export class MvcCoverPage extends MvcBasePage {
   private readonly pageHeading: Locator;
   private readonly addPetButton: Locator;
   private readonly nextButton: Locator;
-  private readonly coverFormContainer: Locator;
+  private readonly selectedTierBox: Locator;
+  private readonly selectedTierMonthlyPrice: Locator;
 
   constructor(page: Page) {
     super(page);
     this.pageHeading = this.heading(/Your Cover/i);
     this.addPetButton = page.locator(MVC_COVER_LOCATORS.addPetButton, { hasText: /Add Pet/i });
     this.nextButton = page.locator(MVC_COVER_LOCATORS.nextButton);
-    this.coverFormContainer = page.locator(MVC_COVER_LOCATORS.coverFormContainer).first();
+    this.selectedTierBox = page.locator(MVC_COVER_LOCATORS.selectedTierBox).first();
+    this.selectedTierMonthlyPrice = page
+      .locator(MVC_COVER_LOCATORS.selectedTierMonthlyPrice)
+      .first();
   }
 
   /** Verifies `/Quote/Step3` is rendered and optionally confirms the expected pet name appears. */
@@ -50,21 +56,30 @@ export class MvcCoverPage extends MvcBasePage {
     await this.waitForLoadersToSettle({ appearTimeout: TIMEOUTS.loaderAppearBrief });
   }
 
-  /** Extracts the displayed monthly EUR quote price from the cover tier container. */
+  /** Reads and asserts the selected tier's displayed monthly EUR price (e.g. `€17.57`). */
   async getDisplayedMonthlyPrice(): Promise<string> {
-    const bodyText = await this.coverFormContainer.innerText();
-    const monthlyMatch = bodyText.match(/(€\s?[\d,]+\.\d{2})\s*(?:a month|per month)/i);
-    if (monthlyMatch) {
-      return monthlyMatch[1].replace(/\s+/g, '');
-    }
-    return extractPrice(bodyText, '€') ?? '';
+    await expect(this.selectedTierMonthlyPrice).toBeVisible();
+    const raw = (await this.selectedTierMonthlyPrice.innerText()).trim();
+    const price = extractPrice(raw, '€');
+    expect(price, `Expected a monthly EUR price in "${raw}" on Step 3.`).toBeTruthy();
+    return price!;
+  }
+
+  /** Reads and asserts the selected tier's displayed annual EUR price (e.g. `€210.78`). */
+  async getDisplayedAnnualPrice(): Promise<string> {
+    await expect(this.selectedTierBox).toBeVisible();
+    const raw = (await this.selectedTierBox.innerText()).trim();
+    const annualMatch = raw.match(/Annual Price\s*(€\s?[\d,]+\.\d{2})/i);
+    const price = annualMatch ? annualMatch[1].replace(/\s+/g, '') : undefined;
+    expect(price, `Expected an annual EUR price in "${raw}" on Step 3.`).toBeTruthy();
+    return price!;
   }
 
   /** Clicks `Add Pet` on Step 3 and waits for the Pet 2..N Step 1 form (`petIndex=N`). */
   async clickAddPet(): Promise<void> {
     await this.addPetButton.scrollIntoViewIfNeeded();
     await expect(this.addPetButton).toBeVisible();
-    await this.addPetButton.click();
+    await this.addPetButton.click({ timeout: TIMEOUTS.navigation });
     await this.settlePostNavigation(/\/Quote\/Step1.*petIndex=\d+/i);
   }
 
@@ -72,7 +87,7 @@ export class MvcCoverPage extends MvcBasePage {
   async proceedToSummary(): Promise<void> {
     await this.nextButton.scrollIntoViewIfNeeded();
     await expect(this.nextButton).toBeEnabled();
-    await this.nextButton.click();
+    await this.nextButton.click({ timeout: TIMEOUTS.navigation });
     await this.settlePostNavigation(/\/Quote\/Step4/i);
   }
 }

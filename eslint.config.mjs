@@ -10,9 +10,8 @@ export default tseslint.config(
       'allure-results/**',
       'allure-report/**',
       'playwright-report/**',
+      'reports/**',
       'test-results/**',
-      'docs/**',
-      'scripts/**',
       'jenkins/**',
     ],
   },
@@ -41,7 +40,7 @@ export default tseslint.config(
       'playwright/expect-expect': 'off',
       'playwright/no-wait-for-timeout': 'error',
       'playwright/no-force-option': 'warn',
-      'playwright/no-skipped-test': 'warn',
+      'playwright/no-skipped-test': ['warn', { allowConditional: true }],
       // Enforce strict POM: prevent raw Allure imports or direct page locators inside specs
       'no-restricted-imports': [
         'error',

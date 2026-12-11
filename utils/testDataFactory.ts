@@ -1,5 +1,5 @@
 import crypto from 'crypto';
-import type { GoCardlessBillingDetails, UserScenario } from '../types/testData';
+import type { GoCardlessBillingDetails, UserScenario } from '@typings/testData';
 
 /**
  * Generates a short, pure-alphanumeric per-test tag (e.g. "k9m4x2a1").

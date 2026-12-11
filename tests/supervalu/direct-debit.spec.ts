@@ -1,5 +1,5 @@
-import { test } from '../../fixtures/test';
-import { supervaluData } from '../../data';
+import { test } from '@fixtures/test';
+import { supervaluData } from '@data';
 
 test.describe('SuperValu Ireland Direct Debit Checkout', () => {
   test.describe('Monthly Direct Debit', () => {
@@ -7,7 +7,7 @@ test.describe('SuperValu Ireland Direct Debit Checkout', () => {
       'Verify that Monthly Direct Debit completes successfully for single pet',
       { tag: ['@smoke', '@supervalu', '@direct-debit'] },
       async ({ supervaluFlow }) => {
-        const { petNames } = await supervaluFlow.reachSummaryAndPayment(
+        const context = await supervaluFlow.reachSummaryAndPayment(
           supervaluData.pets.singlePet,
           supervaluData.personal.policyholder,
           supervaluData.cover.singlePetVetFeeTier,
@@ -15,16 +15,16 @@ test.describe('SuperValu Ireland Direct Debit Checkout', () => {
 
         await supervaluFlow.completeAndVerifyMonthlyDirectDebit(
           supervaluData.payment.directDebit,
-          petNames,
+          context,
         );
       },
     );
 
     test(
       'Verify that Monthly Direct Debit completes successfully for multiple pets',
-      { tag: ['@e2e', '@supervalu', '@direct-debit'] },
+      { tag: ['@regression', '@supervalu', '@direct-debit'] },
       async ({ supervaluFlow }) => {
-        const { petNames } = await supervaluFlow.reachSummaryAndPayment(
+        const context = await supervaluFlow.reachSummaryAndPayment(
           supervaluData.pets.multiPets,
           supervaluData.personal.policyholder,
           supervaluData.cover.multiPetVetFeeTiers,
@@ -32,7 +32,7 @@ test.describe('SuperValu Ireland Direct Debit Checkout', () => {
 
         await supervaluFlow.completeAndVerifyMonthlyDirectDebit(
           supervaluData.payment.directDebit,
-          petNames,
+          context,
         );
       },
     );
@@ -41,9 +41,9 @@ test.describe('SuperValu Ireland Direct Debit Checkout', () => {
   test.describe('Annual Direct Debit', () => {
     test(
       'Verify that Annual Direct Debit completes successfully for single pet',
-      { tag: ['@e2e', '@supervalu', '@direct-debit'] },
+      { tag: ['@regression', '@supervalu', '@direct-debit'] },
       async ({ supervaluFlow }) => {
-        const { petNames } = await supervaluFlow.reachSummaryAndPayment(
+        const context = await supervaluFlow.reachSummaryAndPayment(
           supervaluData.pets.singlePet,
           supervaluData.personal.policyholder,
           supervaluData.cover.singlePetVetFeeTier,
@@ -51,16 +51,16 @@ test.describe('SuperValu Ireland Direct Debit Checkout', () => {
 
         await supervaluFlow.completeAndVerifyAnnualDirectDebit(
           supervaluData.payment.directDebit,
-          petNames,
+          context,
         );
       },
     );
 
     test(
       'Verify that Annual Direct Debit completes successfully for multiple pets',
-      { tag: ['@e2e', '@supervalu', '@direct-debit'] },
+      { tag: ['@regression', '@supervalu', '@direct-debit'] },
       async ({ supervaluFlow }) => {
-        const { petNames } = await supervaluFlow.reachSummaryAndPayment(
+        const context = await supervaluFlow.reachSummaryAndPayment(
           supervaluData.pets.multiPets,
           supervaluData.personal.policyholder,
           supervaluData.cover.multiPetVetFeeTiers,
@@ -68,7 +68,7 @@ test.describe('SuperValu Ireland Direct Debit Checkout', () => {
 
         await supervaluFlow.completeAndVerifyAnnualDirectDebit(
           supervaluData.payment.directDebit,
-          petNames,
+          context,
         );
       },
     );

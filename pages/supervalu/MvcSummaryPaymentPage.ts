@@ -1,27 +1,22 @@
 import { expect, type Locator, type Page } from '@playwright/test';
-import { TIMEOUTS } from '../../config/timeouts';
-import { GoCardlessDropin, type GoCardlessLaunchResult } from '../../components';
-import {
-  escapeRegex,
-  extractPolicyNumbers,
-  extractPrice,
-  literalRegex,
-} from '../../utils/stringUtils';
+import { TIMEOUTS } from '@config/timeouts';
+import { GoCardlessDropin, type GoCardlessLaunchResult } from '@components';
+import type { PaymentFrequency } from '@typings/domain';
+import { escapeRegex, extractPolicyNumbers, extractPrice, literalRegex } from '@utils/stringUtils';
 import { MvcBasePage } from './MvcBasePage';
-
-export type MvcPaymentFrequency = 'monthly' | 'annual';
 
 const MVC_SUMMARY_PAYMENT_LOCATORS = {
   form: '#SummaryForm',
   renewalAgreeRadio: '#renewalagreeBtn',
   assumptionsAgreeRadio: '#agreeBtn',
-  monthlyLabel: 'label[for="select_Monthly"]',
-  annualLabel: 'label[for="select_Annual"]',
+  monthlyPriceValue: '#monthly_box .option-price',
+  annualPriceValue: '#annual_box .option-price',
   annualPaymentSection: '#annual_payment',
   monthlyPaymentDaySelect: '#MonthlyPaymentDate',
   monthlyNextButton: '#realex-pay-monthly-btn',
   annualDirectDebitPayButton: '#realex-pay-annually-dd-btn',
-  confirmationContainer: 'main, #main, .main-content, body',
+  // Scoped to the confirmation content container (excludes <footer> underwriter address)
+  confirmationContainer: '#container-table .grid-container-internal',
 } as const;
 
 /**
@@ -34,24 +29,26 @@ export class MvcSummaryPaymentPage extends MvcBasePage {
   private readonly form: Locator;
   private readonly renewalAgreeRadio: Locator;
   private readonly assumptionsAgreeRadio: Locator;
-  private readonly monthlyLabel: Locator;
-  private readonly annualLabel: Locator;
+  private readonly monthlyPriceValue: Locator;
+  private readonly annualPriceValue: Locator;
   private readonly annualPaymentSection: Locator;
   private readonly monthlyPaymentDaySelect: Locator;
   private readonly monthlyNextButton: Locator;
   private readonly annualDirectDebitPayButton: Locator;
-  private readonly confirmationText: Locator;
+  private readonly confirmationHeading: Locator;
   private readonly confirmationContainer: Locator;
+  private readonly policySetUpText: Locator;
+  private readonly emailDocsText: Locator;
 
   constructor(page: Page) {
     super(page);
-    this.goCardless = new GoCardlessDropin(page);
+    this.goCardless = new GoCardlessDropin(page, this.getLoaderLocators());
 
     this.form = page.locator(MVC_SUMMARY_PAYMENT_LOCATORS.form);
     this.renewalAgreeRadio = page.locator(MVC_SUMMARY_PAYMENT_LOCATORS.renewalAgreeRadio);
     this.assumptionsAgreeRadio = page.locator(MVC_SUMMARY_PAYMENT_LOCATORS.assumptionsAgreeRadio);
-    this.monthlyLabel = page.locator(MVC_SUMMARY_PAYMENT_LOCATORS.monthlyLabel).first();
-    this.annualLabel = page.locator(MVC_SUMMARY_PAYMENT_LOCATORS.annualLabel).first();
+    this.monthlyPriceValue = page.locator(MVC_SUMMARY_PAYMENT_LOCATORS.monthlyPriceValue).first();
+    this.annualPriceValue = page.locator(MVC_SUMMARY_PAYMENT_LOCATORS.annualPriceValue).first();
     this.annualPaymentSection = page.locator(MVC_SUMMARY_PAYMENT_LOCATORS.annualPaymentSection);
     this.monthlyPaymentDaySelect = page.locator(
       MVC_SUMMARY_PAYMENT_LOCATORS.monthlyPaymentDaySelect,
@@ -60,12 +57,14 @@ export class MvcSummaryPaymentPage extends MvcBasePage {
     this.annualDirectDebitPayButton = page.locator(
       MVC_SUMMARY_PAYMENT_LOCATORS.annualDirectDebitPayButton,
     );
-    this.confirmationText = page
-      .getByText(/Thank you|Policy.*confirmed|Policy Number|all set up|confirmation/i)
-      .first();
+
     this.confirmationContainer = page
       .locator(MVC_SUMMARY_PAYMENT_LOCATORS.confirmationContainer)
       .first();
+    this.confirmationHeading = this.heading("You're good to go!");
+    // Multi-pet confirmation renders one paragraph per pet ("Whiskers's policy... Your policy number is ...")
+    this.policySetUpText = this.confirmationContainer.getByText(/Your policy number is/i).first();
+    this.emailDocsText = this.confirmationContainer.getByText(/email you your policy documents/i);
   }
 
   /** Verifies `/Quote/Step4` (`#SummaryForm`) is loaded and lists every pet in the quote. */
@@ -85,11 +84,20 @@ export class MvcSummaryPaymentPage extends MvcBasePage {
     await this.clickAriaRadio(this.assumptionsAgreeRadio);
   }
 
-  /** Extracts the displayed EUR price from either the Monthly or Annual payment option label. */
-  async getFrequencyDisplayedPrice(frequency: MvcPaymentFrequency): Promise<string> {
-    const label = frequency === 'monthly' ? this.monthlyLabel : this.annualLabel;
-    const labelText = await label.innerText().catch(() => '');
-    return extractPrice(labelText, '€') ?? '';
+  /**
+   * Reads and asserts the displayed EUR price from `#monthly_box .option-price`
+   * or `#annual_box .option-price` on Step 4 (never silently returns an empty string).
+   */
+  async getFrequencyDisplayedPrice(frequency: PaymentFrequency): Promise<string> {
+    const priceLocator = frequency === 'monthly' ? this.monthlyPriceValue : this.annualPriceValue;
+    await expect(priceLocator).toBeVisible();
+    const raw = (await priceLocator.innerText()).trim();
+    const extracted = extractPrice(raw, '€');
+    expect(
+      extracted,
+      `Expected a valid EUR ${frequency} price in "${raw}" on SuperValu Step 4.`,
+    ).toBeTruthy();
+    return extracted!;
   }
 
   /** Selects Monthly Direct Debit, picks the requested collection day, and returns the label. */
@@ -127,7 +135,7 @@ export class MvcSummaryPaymentPage extends MvcBasePage {
    * Clicks the Monthly or Annual Direct Debit CTA and waits for PetQuote's
    * `POST /DirectDebit/Index` endpoint and GoCardless Drop-in iframe readiness.
    */
-  async launchDirectDebitDropin(frequency: MvcPaymentFrequency): Promise<GoCardlessLaunchResult> {
+  async launchDirectDebitDropin(frequency: PaymentFrequency): Promise<GoCardlessLaunchResult> {
     const triggerButton =
       frequency === 'monthly' ? this.monthlyNextButton : this.annualDirectDebitPayButton;
 
@@ -144,18 +152,32 @@ export class MvcSummaryPaymentPage extends MvcBasePage {
   }
 
   /**
-   * Waits for post-mandate confirmation and extracts valid slash-delimited Cover-More policy
-   * numbers (e.g. `BIPETI2025JM/2026271/1`) while excluding footer codes like `SI-2000`.
+   * Verifies SuperValu redirected to `/DirectDebit/Confirmation`, asserts the
+   * `"You're good to go!"` heading and policy confirmation copy inside
+   * `#container-table .grid-container-internal`, extracts issued policy numbers,
+   * and asserts exactly `expectedPetCount` policy numbers were issued (1 per pet).
    */
-  async verifyPolicyIssuedSuccess(): Promise<string[]> {
+  async verifyPolicyIssuedSuccess(expectedPetCount = 1): Promise<string[]> {
+    await expect(this.page).toHaveURL(/\/DirectDebit\/Confirmation/i, {
+      timeout: TIMEOUTS.dropinReady,
+    });
     await this.waitForLoadersToSettle({
       appearTimeout: TIMEOUTS.loaderAppearMedium,
       timeout: TIMEOUTS.loader,
     });
     await this.dismissCookieConsentIfPresent();
-    await expect(this.confirmationText).toBeVisible({ timeout: TIMEOUTS.dropinReady });
 
-    const containerText = await this.confirmationContainer.innerText().catch(() => '');
-    return extractPolicyNumbers(containerText);
+    await expect(this.confirmationHeading).toBeVisible({ timeout: TIMEOUTS.paymentUi });
+    await expect(this.policySetUpText).toBeVisible({ timeout: TIMEOUTS.paymentUi });
+    await expect(this.emailDocsText).toBeVisible({ timeout: TIMEOUTS.paymentUi });
+
+    const containerText = await this.confirmationContainer.innerText();
+    const policyNumbers = extractPolicyNumbers(containerText);
+    expect(
+      policyNumbers,
+      `Expected ${expectedPetCount} issued policy number(s) on SuperValu confirmation page, found ${policyNumbers.length}.`,
+    ).toHaveLength(expectedPetCount);
+
+    return policyNumbers;
   }
 }

@@ -1,8 +1,8 @@
-import { test as base } from '@playwright/test';
-import { getBrandConfig, type BrandConfig, type BrandKey } from '../config/brands';
-import { CookieBanner } from '../components';
-import { applyAutoAllureMetadata, attachFailureDiagnostics } from '../utils/reporting';
-import { createTestRunTag } from '../utils/testDataFactory';
+import { test as base, type ConsoleMessage, type Request, type Response } from '@playwright/test';
+import { getBrandConfig, type BrandConfig, type BrandKey } from '@config/brands';
+import { CookieBanner } from '@components';
+import { applyAutoAllureMetadata, attachFailureDiagnostics } from '@utils/reporting';
+import { createTestRunTag } from '@utils/testDataFactory';
 
 export type BrandProjectOptions = {
   brandKey: BrandKey;
@@ -38,17 +38,34 @@ export const baseTest = base.extend<BaseTestFixtures>({
       await cookieBanner.registerAutoDismissHandler();
 
       const consoleErrors: string[] = [];
-      const onConsole = (msg: { type: () => string; text: () => string }) => {
+      const failedRequests: string[] = [];
+      const onConsole = (msg: ConsoleMessage) => {
         if (msg.type() === 'error') {
           consoleErrors.push(msg.text());
         }
       };
+      const onResponse = (res: Response) => {
+        if (res.status() >= 400 && failedRequests.length < 25) {
+          failedRequests.push(`${res.status()} ${res.request().method()} ${res.url()}`);
+        }
+      };
+      const onRequestFailed = (req: Request) => {
+        if (failedRequests.length < 25) {
+          failedRequests.push(
+            `FAILED ${req.method()} ${req.url()} (${req.failure()?.errorText ?? 'unknown'})`,
+          );
+        }
+      };
       page.on('console', onConsole);
+      page.on('response', onResponse);
+      page.on('requestfailed', onRequestFailed);
 
       await use();
 
       page.off('console', onConsole);
-      await attachFailureDiagnostics(page, testInfo, consoleErrors);
+      page.off('response', onResponse);
+      page.off('requestfailed', onRequestFailed);
+      await attachFailureDiagnostics(page, testInfo, consoleErrors, failedRequests);
     },
     { auto: true },
   ],

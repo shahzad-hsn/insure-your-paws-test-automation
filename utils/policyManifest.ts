@@ -1,6 +1,6 @@
 import fs from 'fs';
 import path from 'path';
-import { BRANDS, type BrandConfig, type BrandKey, type CurrencyCode } from '../config/brands';
+import { BRANDS, type BrandConfig, type BrandKey, type CurrencyCode } from '@config/brands';
 import { attachJson } from './reporting';
 
 export interface PolicyReceipt {
@@ -29,8 +29,9 @@ export interface BrandReceiptDetails {
   policyNumbers?: string[];
 }
 
-export const MANIFEST_PATH = path.resolve(process.cwd(), 'test-results', 'policy-manifest.jsonl');
-export const SUMMARY_MD_PATH = path.resolve(process.cwd(), 'test-results', 'policy-summary.md');
+export const POLICY_REPORTS_DIR = path.resolve(process.cwd(), 'reports', 'policy');
+export const MANIFEST_PATH = path.join(POLICY_REPORTS_DIR, 'policy-manifest.jsonl');
+export const SUMMARY_MD_PATH = path.join(POLICY_REPORTS_DIR, 'policy-summary.md');
 
 /** Clears the policy manifest at the start of a fresh test run so receipts aren't mixed across runs. */
 export function resetPolicyManifest(): void {
@@ -39,9 +40,8 @@ export function resetPolicyManifest(): void {
 }
 
 /**
- * Persists a structured policy/payment receipt line to `test-results/policy-manifest.jsonl`
- * and attaches it to Allure — providing an audit trail for DD reconciliation
- * ("expecting 6 payments" / "Expecting 4 policies").
+ * Persists a structured policy/payment receipt line to `reports/policy/policy-manifest.jsonl`
+ * and attaches it to Allure — providing an audit trail outside Playwright's managed `test-results/`.
  */
 export async function recordPolicyReceipt(receipt: PolicyReceipt): Promise<void> {
   fs.mkdirSync(path.dirname(MANIFEST_PATH), { recursive: true });
@@ -99,7 +99,7 @@ export function readPolicyReceipts(): PolicyReceipt[] {
 
 /**
  * Prints a concise Jira Story reconciliation table to the terminal and writes a
- * paste-ready Markdown summary to `test-results/policy-summary.md`.
+ * paste-ready Markdown summary to `reports/policy/policy-summary.md`.
  */
 export function writeAndPrintPolicySummary(): void {
   const receipts = readPolicyReceipts();
@@ -117,11 +117,14 @@ export function writeAndPrintPolicySummary(): void {
   const mdLines: string[] = [
     '# Policy & Payment Reconciliation Summary',
     '',
-    '| Jira Story | Brand | Policies Created (Run / Expected) | Breakdown |',
+    '| Jira Story | Brand | Policies Created (Run / Project Total) | Breakdown |',
     '|---|---|---|---|',
   ];
 
-  console.log('\n================ Policy & Payment Reconciliation ================');
+  const divider = '─'.repeat(110);
+  console.log(`\n${divider}`);
+  console.log('  Policy & Payment Reconciliation (saved to reports/policy/policy-summary.md)');
+  console.log(divider);
   for (const [brandKey, list] of byBrand.entries()) {
     const brand = BRANDS[brandKey];
     const breakdown = list
@@ -134,14 +137,14 @@ export function writeAndPrintPolicySummary(): void {
       .join('; ');
 
     console.log(
-      `  ${brand.jiraStory} | ${brand.displayName} | ${list.length}/${brand.expectedPolicies} policies`,
+      `  ${brand.jiraStory}  |  ${brand.displayName.padEnd(32, ' ')}  |  ${list.length}/${brand.expectedPolicies} policies`,
     );
     for (const r of list) {
       const ref = r.policyNumbers?.length
         ? r.policyNumbers.join(', ')
         : (r.billingRequestId ?? 'issued');
       console.log(
-        `    - ${r.paymentMethod} (${r.petCount} pet(s): ${r.petNames.join(', ')}) -> ${r.amount ?? ''} | ${ref}`,
+        `    • ${r.paymentMethod.padEnd(22, ' ')} ${String(r.petCount)}p  ${(r.amount ?? r.currency).padEnd(10, ' ')} ${ref}`,
       );
     }
 
@@ -149,7 +152,7 @@ export function writeAndPrintPolicySummary(): void {
       `| ${brand.jiraStory} | ${brand.displayName} | ${list.length} / ${brand.expectedPolicies} | ${breakdown} |`,
     );
   }
-  console.log('=================================================================\n');
+  console.log(`${divider}\n`);
 
   fs.mkdirSync(path.dirname(SUMMARY_MD_PATH), { recursive: true });
   fs.writeFileSync(SUMMARY_MD_PATH, `${mdLines.join('\n')}\n`, 'utf8');

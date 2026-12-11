@@ -3,8 +3,8 @@ import {
   MvcPetDetailsPage,
   MvcSummaryPaymentPage,
   MvcYourDetailsPage,
-} from '../pages/supervalu';
-import { SuperValuJourneyFlow } from '../flows/supervalu';
+} from '@pages/supervalu';
+import { SuperValuJourneyFlow } from '@flows/supervalu/SuperValuJourneyFlow';
 import { baseTest } from './base.fixtures';
 
 export type SuperValuFixtures = {

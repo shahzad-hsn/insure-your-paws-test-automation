@@ -1,6 +1,7 @@
 import { expect, type Locator, type Page } from '@playwright/test';
-import { TIMEOUTS } from '../../config/timeouts';
-import type { UserScenario } from '../../types/testData';
+import { TIMEOUTS } from '@config/timeouts';
+import type { UserScenario } from '@typings/testData';
+import { formatSlashDate } from '@utils/dates';
 import { MvcBasePage } from './MvcBasePage';
 
 const MVC_YOUR_DETAILS_LOCATORS = {
@@ -69,7 +70,7 @@ export class MvcYourDetailsPage extends MvcBasePage {
     await this.mobileInput.fill(user.mobile);
     await this.emailInput.fill(user.email);
 
-    await this.dobInput.fill(this.formatSlashDate(user.dob.day, user.dob.month, user.dob.year));
+    await this.dobInput.fill(formatSlashDate(user.dob));
     await this.dobInput.press('Tab');
 
     if (user.eircode) {
@@ -91,24 +92,35 @@ export class MvcYourDetailsPage extends MvcBasePage {
    * - Multi-match queries open a suggestion list; clicking the first suggestion triggers `/LoadAddress`.
    */
   private async lookupAndSelectAddress(eircodeOrQuery: string): Promise<void> {
+    await this.dismissCookieConsentIfPresent();
     await this.addressSearchInput.scrollIntoViewIfNeeded();
-    await this.addressSearchInput.click();
-    await this.addressSearchInput.fill('');
 
-    try {
-      await this.runWithApiAndLoader(
-        async () => {
-          await this.addressSearchInput.pressSequentially(eircodeOrQuery, { delay: 25 });
-        },
-        {
-          urlPattern: /SearchAddress/i,
-          apiTimeout: TIMEOUTS.ui,
-          appearTimeout: 0,
-        },
-      );
-    } catch (error) {
-      if (error instanceof Error && /API request failed:/i.test(error.message)) {
-        throw error;
+    // Retry typing once if an async OneTrust cookie modal pops up and steals focus mid-typing
+    for (let attempt = 0; attempt < 2; attempt++) {
+      await this.dismissCookieConsentIfPresent();
+      await this.addressSearchInput.click();
+      await this.addressSearchInput.fill('');
+
+      try {
+        await this.runWithApiAndLoader(
+          async () => {
+            await this.addressSearchInput.pressSequentially(eircodeOrQuery, { delay: 25 });
+          },
+          {
+            urlPattern: /SearchAddress/i,
+            apiTimeout: TIMEOUTS.ui,
+            appearTimeout: 0,
+          },
+        );
+      } catch (error) {
+        if (error instanceof Error && /API request failed:/i.test(error.message)) {
+          throw error;
+        }
+      }
+
+      const typedValue = (await this.addressSearchInput.inputValue().catch(() => '')).trim();
+      if (typedValue.length > 0) {
+        break;
       }
     }
 
@@ -164,7 +176,7 @@ export class MvcYourDetailsPage extends MvcBasePage {
   async submitToCoverStep(): Promise<void> {
     await this.nextButton.scrollIntoViewIfNeeded();
     await expect(this.nextButton).toBeEnabled();
-    await this.nextButton.click();
+    await this.nextButton.click({ timeout: TIMEOUTS.navigation });
     await this.settlePostNavigation(/\/Quote\/Step3/i);
   }
 }

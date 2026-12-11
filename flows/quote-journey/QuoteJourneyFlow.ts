@@ -1,15 +1,15 @@
 import { expect } from '@playwright/test';
-import { priceRegex, type BrandConfig } from '../../config/brands';
-import { attachJson, recordParameters, step } from '../../utils/reporting';
-import { withIsolatedUserEmail } from '../../utils/testDataFactory';
+import { priceRegex, type BrandConfig } from '@config/brands';
+import { attachJson, recordParameters, step } from '@utils/reporting';
+import { withIsolatedUserEmail } from '@utils/testDataFactory';
 import type {
-  HomePage,
-  PaymentPage,
-  PetDetailsPage,
-  QuotePage,
-  SummaryPage,
-} from '../../pages/quote-journey';
-import type { PetScenario, QuoteScenario, UserScenario } from '../../types/testData';
+  IHomePage,
+  IPaymentPage,
+  IPetDetailsPage,
+  IQuotePage,
+  ISummaryPage,
+} from '@pages/quote-journey';
+import type { PetScenario, QuoteScenario, UserScenario } from '@typings/testData';
 
 export interface JourneyContext {
   quotedMonthly: string;
@@ -18,16 +18,16 @@ export interface JourneyContext {
 
 /**
  * Brand-agnostic Quote Journey SPA orchestrator (reused across IYP Direct UK,
- * IYP via CTM UK, and Pet Direct Ireland).
+ * IYP via CTM UK, and Pet Direct Ireland via shared page interfaces).
  */
 export class QuoteJourneyFlow {
   constructor(
     private readonly brand: BrandConfig,
-    private readonly homePage: HomePage,
-    private readonly petDetailsPage: PetDetailsPage,
-    private readonly quotePage: QuotePage,
-    private readonly summaryPage: SummaryPage,
-    private readonly paymentPage: PaymentPage,
+    private readonly homePage: IHomePage,
+    private readonly petDetailsPage: IPetDetailsPage,
+    private readonly quotePage: IQuotePage,
+    private readonly summaryPage: ISummaryPage,
+    private readonly paymentPage: IPaymentPage,
     private readonly testRunTag?: string,
   ) {}
 

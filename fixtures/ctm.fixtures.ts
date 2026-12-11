@@ -1,5 +1,5 @@
-import { CtmJourneyPage, CtmResultsPage } from '../pages/ctm';
-import { CtmToIypFlow } from '../flows/ctm';
+import { CtmJourneyPage, CtmResultsPage } from '@pages/ctm';
+import { CtmToIypFlow } from '@flows/ctm/CtmToIypFlow';
 import { baseTest } from './base.fixtures';
 
 export type CtmFixtures = {

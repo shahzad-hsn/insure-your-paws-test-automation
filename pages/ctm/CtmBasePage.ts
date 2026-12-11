@@ -1,6 +1,6 @@
 import type { Locator, Page } from '@playwright/test';
-import { TIMEOUTS } from '../../config/timeouts';
-import { BasePage } from '../BasePage';
+import { TIMEOUTS } from '@config/timeouts';
+import { BasePage } from '@pages/BasePage';
 
 const CTM_BASE_LOCATORS = {
   acceptCookiesButton: '#cmgr-accept-all-cookies',

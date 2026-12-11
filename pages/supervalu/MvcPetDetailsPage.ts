@@ -1,7 +1,8 @@
 import { expect, type Locator, type Page } from '@playwright/test';
-import { TIMEOUTS } from '../../config/timeouts';
-import type { PetScenario } from '../../types/testData';
-import { escapeRegex } from '../../utils/stringUtils';
+import { TIMEOUTS } from '@config/timeouts';
+import type { PetScenario } from '@typings/testData';
+import { formatSlashDate, getFutureDateFormatted, getPastDate } from '@utils/dates';
+import { escapeRegex } from '@utils/stringUtils';
 import { MvcBasePage } from './MvcBasePage';
 
 const MVC_PET_DETAILS_LOCATORS = {
@@ -77,30 +78,29 @@ export class MvcPetDetailsPage extends MvcBasePage {
   async fillPetDetails(pet: PetScenario): Promise<void> {
     await this.petNameInput.fill(pet.name);
 
-    const dobParts = pet.dob ?? this.getPastDate(pet.ageYears ?? 5);
-    await this.petDobInput.fill(this.formatSlashDate(dobParts.day, dobParts.month, dobParts.year));
+    const dobParts = pet.dob ?? getPastDate(pet.ageYears ?? 5);
+    await this.petDobInput.fill(formatSlashDate(dobParts));
     await this.petDobInput.press('Tab');
 
     await this.clickStyledRadio(pet.type === 'dog' ? 'PetTypeDog' : 'PetTypeCat');
     await this.clickStyledRadio(MVC_SUBTYPE_RADIO_ID[pet.breedType]);
 
-    if (await this.breedInput.isVisible().catch(() => false)) {
-      const targetBreed =
-        pet.breed ??
-        (pet.breedType === 'moggie' ? 'Moggie' : pet.type === 'dog' ? 'Labrador' : 'Domestic');
-      await this.selectBreedAutocomplete(targetBreed);
+    if (!pet.breed) {
+      throw new Error(`SuperValu pet scenario "${pet.name}" must specify a "breed" value in JSON.`);
     }
+    await expect(this.breedInput).toBeVisible();
+    await this.selectBreedAutocomplete(pet.breed);
 
     await this.clickStyledRadio(pet.gender === 'male' ? 'PetGenderMale' : 'PetGenderFemale');
     await this.clickStyledRadio(pet.neutered ? 'NeuteredSpayedYes' : 'NeuteredSpayedNo');
 
-    if (await this.valueRangeSelect.isVisible().catch(() => false)) {
-      if (pet.valueRangeLabel) {
-        await this.valueRangeSelect.selectOption({ label: pet.valueRangeLabel });
-      } else {
-        await this.valueRangeSelect.selectOption({ index: 1 });
-      }
+    if (!pet.valueRangeLabel) {
+      throw new Error(
+        `SuperValu pet scenario "${pet.name}" must specify a "valueRangeLabel" value in JSON.`,
+      );
     }
+    await expect(this.valueRangeSelect).toBeVisible();
+    await this.valueRangeSelect.selectOption({ label: pet.valueRangeLabel });
 
     await this.selectPolicyStartDate(pet.policyStart);
   }
@@ -160,9 +160,7 @@ export class MvcPetDetailsPage extends MvcBasePage {
     }
 
     if (await this.policyStartDateInput.isVisible().catch(() => false)) {
-      await this.policyStartDateInput.fill(
-        this.getFutureDateFormatted(policyStart === 'today' ? 0 : 1),
-      );
+      await this.policyStartDateInput.fill(getFutureDateFormatted(policyStart === 'today' ? 0 : 1));
       await this.policyStartDateInput.press('Tab');
     }
   }
@@ -171,7 +169,7 @@ export class MvcPetDetailsPage extends MvcBasePage {
   async submitToNextStep(expectedStep: 'step2' | 'step3'): Promise<void> {
     await this.nextButton.scrollIntoViewIfNeeded();
     await expect(this.nextButton).toBeEnabled();
-    await this.nextButton.click();
+    await this.nextButton.click({ timeout: TIMEOUTS.navigation });
 
     await this.settlePostNavigation(
       expectedStep === 'step2' ? /\/Quote\/Step2/i : /\/Quote\/Step3/i,

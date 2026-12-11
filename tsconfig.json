@@ -7,6 +7,19 @@
     "resolveJsonModule": true,
     "skipLibCheck": true,
     "rootDir": ".",
+    "baseUrl": ".",
+    "paths": {
+      "@config/*": ["config/*"],
+      "@pages/*": ["pages/*"],
+      "@components": ["components/index.ts"],
+      "@components/*": ["components/*"],
+      "@flows/*": ["flows/*"],
+      "@fixtures/*": ["fixtures/*"],
+      "@data": ["data/index.ts"],
+      "@data/*": ["data/*"],
+      "@typings/*": ["types/*"],
+      "@utils/*": ["utils/*"]
+    },
     "types": ["node"]
   },
   "include": ["**/*.ts"],
@@ -15,6 +28,7 @@
     "test-results",
     "playwright-report",
     "allure-results",
-    "allure-report"
+    "allure-report",
+    "reports"
   ]
 }

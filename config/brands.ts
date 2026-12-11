@@ -1,4 +1,4 @@
-import { escapeRegex } from '../utils/stringUtils';
+import { escapeRegex } from '@utils/stringUtils';
 
 export type BrandKey = 'iyp-direct' | 'iyp-ctm' | 'pet-direct' | 'supervalu';
 
@@ -30,7 +30,7 @@ export const BRANDS: Record<BrandKey, BrandConfig> = {
     currencySymbol: '£',
     locale: 'en-GB',
     country: 'United Kingdom',
-    expectedPolicies: 6,
+    expectedPolicies: 8,
   },
   'iyp-ctm': {
     key: 'iyp-ctm',

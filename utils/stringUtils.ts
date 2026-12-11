@@ -1,4 +1,4 @@
-import type { CurrencySymbol } from '../config/brands';
+import type { CurrencySymbol } from '@config/brands';
 
 /**
  * Escapes all RegExp metacharacters in a literal string so dynamic values
@@ -26,6 +26,20 @@ export function extractPrice(text: string, currencySymbol?: CurrencySymbol): str
     : /[£€]\s?[\d,]+\.\d{2}/;
   const match = text.match(pattern);
   return match ? match[0].replace(/\s+/g, '') : undefined;
+}
+
+/**
+ * Parses a formatted currency string (e.g. `£1,116.36` or `€17.57`) into a finite number.
+ * Throws immediately if the value cannot be parsed so numeric price assertions never
+ * silently compare `NaN`.
+ */
+export function parsePriceAmount(priceText: string): number {
+  const normalized = priceText.replace(/[^0-9.]/g, '');
+  const value = Number.parseFloat(normalized);
+  if (!normalized || Number.isNaN(value)) {
+    throw new Error(`Unable to parse currency price from "${priceText}".`);
+  }
+  return value;
 }
 
 /**

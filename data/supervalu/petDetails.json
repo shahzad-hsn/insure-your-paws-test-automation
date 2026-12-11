@@ -7,11 +7,7 @@
     "gender": "male",
     "valueRangeLabel": "€0 - €249",
     "neutered": true,
-    "dob": {
-      "day": "15",
-      "month": "06",
-      "year": "2021"
-    },
+    "ageYears": 5,
     "policyStart": "today"
   },
   "multiPets": [
@@ -23,11 +19,7 @@
       "gender": "male",
       "valueRangeLabel": "€0 - €249",
       "neutered": true,
-      "dob": {
-        "day": "15",
-        "month": "06",
-        "year": "2021"
-      },
+      "ageYears": 5,
       "policyStart": "today"
     },
     {
@@ -38,11 +30,7 @@
       "gender": "male",
       "valueRangeLabel": "€250 - €499",
       "neutered": true,
-      "dob": {
-        "day": "10",
-        "month": "03",
-        "year": "2022"
-      },
+      "ageYears": 4,
       "policyStart": "today"
     }
   ]

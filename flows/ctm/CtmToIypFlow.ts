@@ -1,20 +1,25 @@
 import type { Page } from '@playwright/test';
-import type { BrandConfig } from '../../config/brands';
-import { recordParameters, step } from '../../utils/reporting';
-import { withIsolatedUserEmail } from '../../utils/testDataFactory';
-import { PaymentPage, QuotePage, SummaryPage } from '../../pages/quote-journey';
-import { DirectDebitFlow, PayByBankFlow } from '../quote-journey';
-import type { CtmJourneyPage, CtmResultsPage } from '../../pages/ctm';
+import type { BrandConfig } from '@config/brands';
+import { recordParameters, step } from '@utils/reporting';
+import { withIsolatedUserEmail } from '@utils/testDataFactory';
+import {
+  IypPaymentPage,
+  IypQuotePage,
+  IypSummaryPage,
+  type IPaymentPage,
+} from '@pages/quote-journey';
+import { DirectDebitFlow, PayByBankFlow } from '@flows/quote-journey';
+import type { CtmJourneyPage, CtmResultsPage } from '@pages/ctm';
 import type {
   CtmRiskScenarioConfig,
   DirectDebitPaymentData,
   PayByBankPaymentData,
   UserScenario,
-} from '../../types/testData';
+} from '@typings/testData';
 
 export interface CtmHandoffContext {
   iypPage: Page;
-  paymentPage: PaymentPage;
+  paymentPage: IPaymentPage;
   directDebitFlow: DirectDebitFlow;
   payByBankFlow: PayByBankFlow;
   petNames: string[];
@@ -65,9 +70,9 @@ export class CtmToIypFlow {
       },
     );
 
-    const quotePage = new QuotePage(iypPage, this.brand.key, this.brand.currencySymbol);
-    const summaryPage = new SummaryPage(iypPage, this.brand.key);
-    const paymentPage = new PaymentPage(iypPage, this.brand.key);
+    const quotePage = new IypQuotePage(iypPage, this.brand.currencySymbol);
+    const summaryPage = new IypSummaryPage(iypPage);
+    const paymentPage = new IypPaymentPage(iypPage);
 
     let quotedMonthly: string | undefined;
 
@@ -85,7 +90,9 @@ export class CtmToIypFlow {
         if (/\/journey\/step3/i.test(iypPage.url())) {
           await summaryPage.verifyLoaded();
           quotedMonthly = quotedMonthly ?? (await summaryPage.getTotalMonthlyPriceText());
-          await summaryPage.fillOwnerDetails(withIsolatedUserEmail(user, this.testRunTag));
+          await summaryPage.verifyAndCompletePrefilledOwnerDetails(
+            withIsolatedUserEmail(user, this.testRunTag),
+          );
           await summaryPage.proceedToPayment();
         }
 
@@ -118,6 +125,7 @@ export class CtmToIypFlow {
     paymentData: DirectDebitPaymentData,
   ): Promise<void> {
     await ctx.directDebitFlow.completeAndVerifyAnnual(paymentData, {
+      expectedQuotedMonthly: ctx.quotedMonthly,
       petNames: ctx.petNames,
     });
   }
@@ -127,6 +135,7 @@ export class CtmToIypFlow {
     paymentData: PayByBankPaymentData,
   ): Promise<void> {
     await ctx.payByBankFlow.completeAndVerifyAnnualPayByBank(paymentData, {
+      expectedQuotedMonthly: ctx.quotedMonthly,
       petNames: ctx.petNames,
     });
   }

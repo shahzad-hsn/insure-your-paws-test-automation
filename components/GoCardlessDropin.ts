@@ -1,9 +1,9 @@
 import { expect, type FrameLocator, type Locator, type Page } from '@playwright/test';
-import { TIMEOUTS } from '../config/timeouts';
-import { BasePage } from '../pages/BasePage';
-import { attachJson } from '../utils/reporting';
-import { escapeRegex } from '../utils/stringUtils';
-import type { BankAccountDetails, GoCardlessBillingDetails } from '../types/testData';
+import { TIMEOUTS } from '@config/timeouts';
+import { attachJson } from '@utils/reporting';
+import { escapeRegex } from '@utils/stringUtils';
+import { runWithApiAndLoader, waitForAnyVisible } from '@utils/waits';
+import type { GoCardlessBillingDetails } from '@typings/testData';
 import { GoCardlessBankAuth, type BankAuthMode } from './GoCardlessBankAuth';
 
 export type { BankAuthMode };
@@ -26,10 +26,13 @@ const GOCARDLESS_DROPIN_LOCATORS = {
  * Shared GoCardless Drop-in component (`iframe[src*="gocardless.com"]`) reused across
  * all 4 brands (IYP Direct, IYP via CTM, Pet Direct IE, SuperValu IE).
  *
+ * Uses composition (`utils/waits.ts` + `readonly bankAuth`) instead of extending `BasePage`.
  * Owns iframe launch, readiness/error checks, quoted amount assertions, and Screen 1 billing;
- * delegates Screen 2 bank mandate & Open Banking auth to `GoCardlessBankAuth`.
+ * callers interact with Screen 2 bank flows directly via `goCardless.bankAuth`.
  */
-export class GoCardlessDropin extends BasePage {
+export class GoCardlessDropin {
+  readonly bankAuth: GoCardlessBankAuth;
+
   private readonly iframeElement: Locator;
   private readonly frame: FrameLocator;
   private readonly mainContainer: Locator;
@@ -48,11 +51,10 @@ export class GoCardlessDropin extends BasePage {
   private readonly continueButton: Locator;
   private readonly closeModalIcon: Locator;
 
-  private readonly bankAuth: GoCardlessBankAuth;
-
-  constructor(page: Page) {
-    super(page);
-
+  constructor(
+    private readonly page: Page,
+    private readonly hostLoaders: ReadonlyArray<Locator> = [],
+  ) {
     this.iframeElement = page.locator(GOCARDLESS_DROPIN_LOCATORS.iframe);
     this.frame = page.frameLocator(GOCARDLESS_DROPIN_LOCATORS.iframe);
     this.mainContainer = this.frame.locator(GOCARDLESS_DROPIN_LOCATORS.main);
@@ -90,13 +92,18 @@ export class GoCardlessDropin extends BasePage {
     apiPattern: RegExp,
     attachmentTitle: string,
   ): Promise<GoCardlessLaunchResult> {
-    const response = await this.runWithApiAndLoader(triggerAction, {
-      urlPattern: apiPattern,
-      method: 'POST',
-      apiTimeout: TIMEOUTS.api,
-      timeout: TIMEOUTS.loader,
-      appearTimeout: TIMEOUTS.loaderAppearMedium,
-    });
+    const response = await runWithApiAndLoader(
+      this.page,
+      triggerAction,
+      {
+        urlPattern: apiPattern,
+        method: 'POST',
+        apiTimeout: TIMEOUTS.api,
+        timeout: TIMEOUTS.loader,
+        appearTimeout: TIMEOUTS.loaderAppearMedium,
+      },
+      this.hostLoaders,
+    );
 
     const rawApiResponse = await response.json().catch(() => null);
     await expect(this.iframeElement).toBeVisible({ timeout: TIMEOUTS.dropinAppear });
@@ -140,7 +147,7 @@ export class GoCardlessDropin extends BasePage {
    * with a clear diagnostic message if GoCardless renders a session-expired or internal-error screen.
    */
   async waitUntilReady(): Promise<void> {
-    const outcome = await this.waitForAnyVisible(
+    const outcome = await waitForAnyVisible(
       [
         { key: 'expired', locator: this.sessionExpiredHeading },
         { key: 'error', locator: this.internalErrorHeading },
@@ -185,8 +192,10 @@ export class GoCardlessDropin extends BasePage {
   }
 
   /**
-   * Asserts the quoted amount on UK "Pay today" instant-payment flows, or verifies
-   * the SEPA mandate-only notice on Ireland EUR Direct Debit flows (which omit a "Pay today" amount).
+   * Intentionally adaptive (GoCardless sandbox displays either a "Pay today" amount
+   * on UK instant-payment flows or a mandate-only notice on Ireland SEPA DD flows).
+   * Verifies the quoted amount whenever "Pay today" is present, or asserts the
+   * SEPA mandate notice otherwise.
    */
   async verifyQuotedAmountOrMandateNotice(expectedAmount: string): Promise<void> {
     const mainText = ((await this.mainContainer.innerText().catch(() => '')) ?? '').trim();
@@ -197,24 +206,31 @@ export class GoCardlessDropin extends BasePage {
     await this.verifyQuotedAmount(expectedAmount);
   }
 
-  /** Populates visible Screen 1 customer & billing address fields and clicks Confirm/Continue. */
+  /**
+   * Strictly populates required Screen 1 billing fields inside the GoCardless iframe
+   * (failing loudly if a required control is missing) and clicks Confirm Address / Continue.
+   */
   async submitBillingDetails(details: GoCardlessBillingDetails): Promise<void> {
-    if (details.country && (await this.countrySelect.isVisible().catch(() => false))) {
+    if (details.country) {
+      await expect(this.countrySelect).toBeVisible();
       await this.countrySelect.selectOption({ label: details.country });
     }
-    if (await this.emailInput.isVisible().catch(() => false)) {
-      await this.emailInput.fill(details.email);
-    }
-    if (await this.addressLine1Input.isVisible().catch(() => false)) {
-      await this.addressLine1Input.fill(details.addressLine1);
-    }
-    if (details.addressLine2 && (await this.addressLine2Input.isVisible().catch(() => false))) {
+    await expect(this.emailInput).toBeVisible();
+    await this.emailInput.fill(details.email);
+
+    await expect(this.addressLine1Input).toBeVisible();
+    await this.addressLine1Input.fill(details.addressLine1);
+
+    if (details.addressLine2) {
+      await expect(this.addressLine2Input).toBeVisible();
       await this.addressLine2Input.fill(details.addressLine2);
     }
-    if (await this.cityInput.isVisible().catch(() => false)) {
-      await this.cityInput.fill(details.city);
-    }
-    if (details.postcode && (await this.postcodeInput.isVisible().catch(() => false))) {
+
+    await expect(this.cityInput).toBeVisible();
+    await this.cityInput.fill(details.city);
+
+    if (details.postcode) {
+      await expect(this.postcodeInput).toBeVisible();
       await this.postcodeInput.fill(details.postcode);
     }
 
@@ -228,7 +244,7 @@ export class GoCardlessDropin extends BasePage {
    * skips cleanly when pre-filled metadata jumps straight to Screen 2 (bank auth / mandate).
    */
   async submitBillingDetailsIfPresented(details: GoCardlessBillingDetails): Promise<void> {
-    const screen = await this.waitForAnyVisible(
+    const screen = await waitForAnyVisible(
       [
         { key: 'billing', locator: this.emailInput },
         { key: 'next', locator: this.bankAuth.anyScreen2Control },
@@ -246,37 +262,6 @@ export class GoCardlessDropin extends BasePage {
     ) {
       await this.submitBillingDetails(details);
     }
-  }
-
-  // ---------------------------------------------------------------------------
-  // Delegated Screen 2 Bank Mandate & Open Banking Flows
-  // ---------------------------------------------------------------------------
-
-  async completeMandateBankDetailsAndConfirm(bank: BankAccountDetails): Promise<void> {
-    await this.bankAuth.completeMandateBankDetailsAndConfirm(bank);
-  }
-
-  async verifySuccessBankPreselectedOrSelect(): Promise<void> {
-    await this.bankAuth.verifySuccessBankPreselectedOrSelect();
-  }
-
-  async selectSandboxBank(bankName: string | RegExp, searchQuery?: string): Promise<void> {
-    await this.bankAuth.selectSandboxBank(bankName, searchQuery);
-  }
-
-  async authoriseBankOrCompleteMandate(
-    expectedEmail: string,
-    bank: BankAccountDetails,
-    mode: BankAuthMode = 'direct-debit',
-  ): Promise<void> {
-    await this.bankAuth.authoriseBankOrCompleteMandate(expectedEmail, bank, mode);
-  }
-
-  async authoriseBankInNewTab(
-    expectedEmail: string,
-    mode: BankAuthMode = 'direct-debit',
-  ): Promise<void> {
-    await this.bankAuth.authoriseBankInNewTab(expectedEmail, mode);
   }
 
   /** Closes the GoCardless modal if its exit icon is currently visible. */

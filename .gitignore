@@ -5,10 +5,11 @@
 .env
 .env.local
 
-# Playwright & Allure test artifacts
+# Playwright, Allure & policy audit artifacts
 /allure-report
 /allure-results
 /playwright-report
+/reports
 /test-results
 
 # Logs & OS files

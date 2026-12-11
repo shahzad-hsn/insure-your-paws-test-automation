@@ -1,11 +1,16 @@
-import { test } from '../../fixtures/test';
-import { ctmData } from '../../data';
+import { test } from '@fixtures/test';
+import { ctmData } from '@data';
 
 test.describe('Compare the Market Direct Debit Checkout', () => {
+  test.skip(
+    !process.env.RUN_CTM && !process.env.CTM_HANDOFF_URL,
+    'PET-2529: Blocked by Compare the Market Cloudflare WAF on automated sessions. Set CTM_HANDOFF_URL or RUN_CTM=1 to run.',
+  );
+
   test.describe('Monthly Direct Debit', () => {
     test(
       'Verify that Monthly Direct Debit completes successfully for single pet',
-      { tag: ['@e2e', '@ctm', '@direct-debit'] },
+      { tag: ['@smoke', '@ctm', '@direct-debit'] },
       async ({ ctmFlow }) => {
         const ctx = await ctmFlow.completeCtmAndReachIypPayment(
           ctmData.scenarios.singlePet,
@@ -18,7 +23,7 @@ test.describe('Compare the Market Direct Debit Checkout', () => {
 
     test(
       'Verify that Monthly Direct Debit completes successfully for multiple pets',
-      { tag: ['@e2e', '@ctm', '@direct-debit'] },
+      { tag: ['@regression', '@ctm', '@direct-debit'] },
       async ({ ctmFlow }) => {
         const ctx = await ctmFlow.completeCtmAndReachIypPayment(
           ctmData.scenarios.multiPets,
@@ -33,7 +38,7 @@ test.describe('Compare the Market Direct Debit Checkout', () => {
   test.describe('Annual Direct Debit', () => {
     test(
       'Verify that Annual Direct Debit completes successfully for single pet',
-      { tag: ['@e2e', '@ctm', '@direct-debit'] },
+      { tag: ['@regression', '@ctm', '@direct-debit'] },
       async ({ ctmFlow }) => {
         const ctx = await ctmFlow.completeCtmAndReachIypPayment(
           ctmData.scenarios.singlePet,
@@ -46,7 +51,7 @@ test.describe('Compare the Market Direct Debit Checkout', () => {
 
     test(
       'Verify that Annual Direct Debit completes successfully for multiple pets',
-      { tag: ['@e2e', '@ctm', '@direct-debit'] },
+      { tag: ['@regression', '@ctm', '@direct-debit'] },
       async ({ ctmFlow }) => {
         const ctx = await ctmFlow.completeCtmAndReachIypPayment(
           ctmData.scenarios.multiPets,

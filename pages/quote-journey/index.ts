@@ -1,12 +1,26 @@
 export {
   QuoteJourneyBasePage,
-  resolveQuoteJourneyVariant,
-  type BrandLocator,
+  type QuoteJourneyBaseSelectors,
   type QuoteJourneyStepName,
-  type QuoteJourneyVariant,
 } from './QuoteJourneyBasePage';
-export { HomePage } from './HomePage';
-export { PetDetailsPage } from './PetDetailsPage';
-export { QuotePage } from './QuotePage';
-export { SummaryPage } from './SummaryPage';
-export { PaymentPage, type AnnualPaymentMethod, type PaymentFrequency } from './PaymentPage';
+export type {
+  AnnualPaymentMethod,
+  IHomePage,
+  IPaymentPage,
+  IPetDetailsPage,
+  IQuotePage,
+  ISummaryPage,
+  PaymentFrequency,
+} from './contracts';
+
+export { IypHomePage } from './iyp/IypHomePage';
+export { IypPetDetailsPage } from './iyp/IypPetDetailsPage';
+export { IypQuotePage } from './iyp/IypQuotePage';
+export { IypSummaryPage } from './iyp/IypSummaryPage';
+export { IypPaymentPage } from './iyp/IypPaymentPage';
+
+export { PetDirectHomePage } from './pet-direct/PetDirectHomePage';
+export { PetDirectPetDetailsPage } from './pet-direct/PetDirectPetDetailsPage';
+export { PetDirectQuotePage } from './pet-direct/PetDirectQuotePage';
+export { PetDirectSummaryPage } from './pet-direct/PetDirectSummaryPage';
+export { PetDirectPaymentPage } from './pet-direct/PetDirectPaymentPage';

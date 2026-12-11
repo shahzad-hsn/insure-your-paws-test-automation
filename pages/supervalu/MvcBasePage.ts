@@ -1,6 +1,6 @@
 import { expect, type Locator, type Page } from '@playwright/test';
-import { TIMEOUTS } from '../../config/timeouts';
-import { BasePage } from '../BasePage';
+import { TIMEOUTS } from '@config/timeouts';
+import { BasePage } from '@pages/BasePage';
 
 const MVC_BASE_LOCATORS = {
   loaderImage: 'img[src*="loadingcat"], img[src*="loader."]',
@@ -64,11 +64,6 @@ export abstract class MvcBasePage extends BasePage {
     await expect(locator).toBeVisible();
     await locator.scrollIntoViewIfNeeded();
     await locator.click();
-  }
-
-  /** Formats `{ day, month, year }` parts as `DD/MM/YYYY` for MVC date text inputs. */
-  protected formatSlashDate(day: string, month: string, year: string): string {
-    return `${day.padStart(2, '0')}/${month.padStart(2, '0')}/${year}`;
   }
 
   /** Waits for an MVC form POST redirect to reach `urlPattern` and for loaders to settle. */
