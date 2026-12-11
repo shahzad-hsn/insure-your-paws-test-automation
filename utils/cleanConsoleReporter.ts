@@ -75,6 +75,7 @@ class CleanConsoleReporter implements Reporter {
   private totalTests = 0;
   private completed = 0;
   private passed = 0;
+  private flaky = 0;
   private failed = 0;
   private skipped = 0;
   private readonly failures: FailedEntry[] = [];
@@ -116,17 +117,35 @@ class CleanConsoleReporter implements Reporter {
   }
 
   onTestEnd(test: TestCase, result: TestResult): void {
-    this.completed += 1;
     const project = test.parent.project()?.name ?? 'default';
-    const counter = `${String(this.completed).padStart(2, ' ')}/${String(this.totalTests).padEnd(2, ' ')}`;
     const brandBadge = `[${project.padEnd(10, ' ')}]`;
     const label = formatTestLabel(test).padEnd(74, ' ');
     const duration = formatDuration(result.duration).padStart(7, ' ');
 
+    const willRetry =
+      result.status !== 'passed' && result.status !== 'skipped' && result.retry < test.retries;
+
+    if (willRetry) {
+      const reason = cleanErrorLine(result.error?.message);
+      const attempt = `retry ${result.retry + 1}/${test.retries}`;
+      console.log(
+        `  ${ANSI.yellow}↻ RETRY${ANSI.reset} ${ANSI.dim}  --  ${ANSI.reset}  ${ANSI.cyan}${brandBadge}${ANSI.reset}  ${label} ${ANSI.dim}${duration} (${attempt})${ANSI.reset}`,
+      );
+      console.log(`          ${ANSI.yellow}└─ ${reason}${ANSI.reset}`);
+      return;
+    }
+
+    this.completed += 1;
+    const counter = `${String(this.completed).padStart(2, ' ')}/${String(this.totalTests).padEnd(2, ' ')}`;
+
     if (result.status === 'passed') {
       this.passed += 1;
+      const retryNote = result.retry > 0 ? ` (retry ${result.retry})` : '';
+      if (result.retry > 0) {
+        this.flaky += 1;
+      }
       console.log(
-        `  ${ANSI.green}✓ PASS${ANSI.reset}  ${ANSI.dim}${counter}${ANSI.reset}  ${ANSI.cyan}${brandBadge}${ANSI.reset}  ${label} ${ANSI.dim}${duration}${ANSI.reset}`,
+        `  ${ANSI.green}✓ PASS${ANSI.reset}  ${ANSI.dim}${counter}${ANSI.reset}  ${ANSI.cyan}${brandBadge}${ANSI.reset}  ${label} ${ANSI.dim}${duration}${retryNote}${ANSI.reset}`,
       );
       return;
     }
@@ -179,8 +198,10 @@ class CleanConsoleReporter implements Reporter {
     }
 
     const totalTime = formatDuration(result.duration);
+    const passedSummary =
+      this.flaky > 0 ? `${this.passed} passed (${this.flaky} flaky)` : `${this.passed} passed`;
     const summaryParts = [
-      `${ANSI.green}${ANSI.bold}${this.passed} passed${ANSI.reset}`,
+      `${ANSI.green}${ANSI.bold}${passedSummary}${ANSI.reset}`,
       this.failed > 0 ? `${ANSI.red}${ANSI.bold}${this.failed} failed${ANSI.reset}` : null,
       this.skipped > 0 ? `${ANSI.yellow}${this.skipped} skipped${ANSI.reset}` : null,
       `${ANSI.dim}in ${totalTime}${ANSI.reset}`,

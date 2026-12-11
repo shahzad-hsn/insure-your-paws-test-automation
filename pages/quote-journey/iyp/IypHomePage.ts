@@ -47,7 +47,7 @@ export class IypHomePage extends QuoteJourneyBasePage implements IHomePage {
       : this.fallbackQuoteCta;
 
     await expect(cta).toBeVisible();
-    await cta.click();
+    await cta.click({ timeout: TIMEOUTS.navigation });
     await expect(this.page).toHaveURL(/\/journey(?:\?|$|\/)/, { timeout: TIMEOUTS.paymentUi });
     await this.waitForLoadersToSettle({ appearTimeout: TIMEOUTS.loaderAppearMedium });
 

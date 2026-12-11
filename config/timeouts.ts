@@ -8,8 +8,8 @@ const scale = Number(process.env.PW_TIMEOUT_SCALE) || 1;
 const ms = (base: number): number => Math.round(base * scale);
 
 export const TIMEOUTS = {
-  /** Global per-test ceiling. */
-  test: ms(180_000),
+  /** Global per-test ceiling (allows headroom for slow staging + GoCardless sandbox + VPN). */
+  test: ms(270_000),
   /** Default Playwright `expect()` assertion timeout. */
   expect: ms(15_000),
   /** Default click/fill action timeout. */

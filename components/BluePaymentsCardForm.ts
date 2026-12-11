@@ -76,11 +76,12 @@ export class BluePaymentsCardForm {
   }
 
   /**
-   * Submits the card form, settles both BluePayments' own overlay (`#bluePaymentsOverlayElement`)
-   * and the host page loaders, and fails immediately if BluePayments renders an inline decline.
+   * Submits the card form, waiting for BluePayments' async card validation ("Validating card...")
+   * to re-enable `#btnPayNow`, settling both BluePayments' own overlay and the host page loaders,
+   * and failing immediately if BluePayments renders an inline decline.
    */
   async submit(waitForLoaders: () => Promise<void>): Promise<void> {
-    await expect(this.payNowButton).toBeEnabled();
+    await expect(this.payNowButton).toBeEnabled({ timeout: TIMEOUTS.dropinAppear });
     await this.payNowButton.click();
     await waitForLoadersToSettle([this.overlayLoader], {
       appearTimeout: TIMEOUTS.loaderAppearMedium,

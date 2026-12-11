@@ -45,15 +45,25 @@ export class BasePage {
     return this.page.getByRole('button', { name, exact });
   }
 
+  private static readonly RETRYABLE_NAVIGATION_ERROR =
+    /Timeout|ERR_NAME_NOT_RESOLVED|ERR_ABORTED|ERR_CONNECTION_RESET|ERR_CONNECTION_TIMED_OUT|ERR_NETWORK_CHANGED|ERR_INTERNET_DISCONNECTED/i;
+
   /**
    * Navigates to a relative or absolute URL using `domcontentloaded` and retries once
-   * if a transient staging navigation timeout occurs, then waits for loaders to settle.
+   * after a brief backoff if a transient staging timeout or VPN/DNS hiccup occurs,
+   * then waits for loaders to settle.
    */
   async navigate(path: string): Promise<void> {
     try {
       await this.page.goto(path, { waitUntil: 'domcontentloaded' });
     } catch (error) {
-      if (error instanceof Error && /Timeout/i.test(error.message)) {
+      const isRetryable =
+        error instanceof Error &&
+        BasePage.RETRYABLE_NAVIGATION_ERROR.test(error.message) &&
+        !this.page.isClosed();
+
+      if (isRetryable) {
+        await new Promise((resolve) => setTimeout(resolve, 2_000));
         await this.page.goto(path, { waitUntil: 'domcontentloaded' });
       } else {
         throw error;

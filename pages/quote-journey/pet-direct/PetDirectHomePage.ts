@@ -41,7 +41,7 @@ export class PetDirectHomePage extends QuoteJourneyBasePage implements IHomePage
    */
   async clickStartQuote(): Promise<void> {
     await expect(this.startQuoteCta).toBeVisible();
-    await this.startQuoteCta.click();
+    await this.startQuoteCta.click({ timeout: TIMEOUTS.navigation });
     await expect(this.page).toHaveURL(/\/journey(?:\?|$|\/)/, { timeout: TIMEOUTS.paymentUi });
 
     let outcome: 'error' | 'loaded' | undefined;

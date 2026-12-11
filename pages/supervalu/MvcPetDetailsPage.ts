@@ -109,31 +109,49 @@ export class MvcPetDetailsPage extends MvcBasePage {
    * Drives the jQuery UI breed autocomplete (`POST /SearchBreedType`), chooses an exact
    * match when available (or the first suggestion otherwise), and asserts `#Step1_BreedId`
    * is populated before moving on so form validation never fails silently.
+   * Retries once if an async OneTrust cookie banner pops up mid-typing and blurs `#BreedName`,
+   * which closes jQuery UI's `.ui-autocomplete` dropdown.
    */
   private async selectBreedAutocomplete(breedQuery: string): Promise<void> {
     await this.breedInput.scrollIntoViewIfNeeded();
-    await this.breedInput.click();
-    await this.breedInput.fill('');
 
-    try {
-      await this.runWithApiAndLoader(
-        async () => {
-          await this.breedInput.pressSequentially(breedQuery, { delay: 30 });
-        },
-        {
-          urlPattern: /SearchBreedType/i,
-          method: 'POST',
-          apiTimeout: TIMEOUTS.ui,
-          appearTimeout: 0,
-        },
-      );
-    } catch (error) {
-      if (error instanceof Error && /API request failed:/i.test(error.message)) {
-        throw error;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      await this.dismissCookieConsentIfPresent();
+      await this.breedInput.click();
+      await this.breedInput.fill('');
+
+      try {
+        await this.runWithApiAndLoader(
+          async () => {
+            await this.breedInput.pressSequentially(breedQuery, { delay: 30 });
+          },
+          {
+            urlPattern: /SearchBreedType/i,
+            method: 'POST',
+            apiTimeout: TIMEOUTS.ui,
+            appearTimeout: 0,
+          },
+        );
+      } catch (error) {
+        if (error instanceof Error && /API request failed:/i.test(error.message)) {
+          throw error;
+        }
+      }
+
+      const dropdownOpen = await this.breedSuggestions
+        .first()
+        .waitFor({ state: 'visible', timeout: attempt === 0 ? TIMEOUTS.shortUi : TIMEOUTS.ui })
+        .then(() => true)
+        .catch(() => false);
+
+      if (dropdownOpen) {
+        break;
+      }
+      if (attempt === 1) {
+        await expect(this.breedSuggestions.first()).toBeVisible({ timeout: TIMEOUTS.ui });
       }
     }
 
-    await expect(this.breedSuggestions.first()).toBeVisible({ timeout: TIMEOUTS.ui });
     const exactMatch = this.breedSuggestions.filter({
       hasText: new RegExp(`^\\s*${escapeRegex(breedQuery)}\\s*$`, 'i'),
     });

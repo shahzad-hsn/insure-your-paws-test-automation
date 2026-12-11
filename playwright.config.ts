@@ -84,7 +84,7 @@ export default defineConfig<BrandProjectOptions>({
   forbidOnly: isCI,
   // Note: E2E checkout tests create real staging policies; set retries to 0 if duplicate
   // policies on retry are undesirable for a given CI run.
-  retries: isCI ? 1 : 0,
+  retries: isCI ? 1 : 1,
   workers: Number(process.env.PW_WORKERS) || 2,
   globalSetup: './config/globalSetup.ts',
   globalTeardown: './config/globalTeardown.ts',
