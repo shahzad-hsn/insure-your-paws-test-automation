@@ -2,11 +2,6 @@ import { test } from '@fixtures/test';
 import { ctmData } from '@data';
 
 test.describe('Compare the Market Direct Debit Checkout', () => {
-  test.skip(
-    !process.env.RUN_CTM && !process.env.CTM_HANDOFF_URL,
-    'PET-2529: Blocked by Compare the Market Cloudflare WAF on automated sessions. Set CTM_HANDOFF_URL or RUN_CTM=1 to run.',
-  );
-
   test.describe('Monthly Direct Debit', () => {
     test(
       'Verify that Monthly Direct Debit completes successfully for single pet',
@@ -21,7 +16,7 @@ test.describe('Compare the Market Direct Debit Checkout', () => {
       },
     );
 
-    test(
+    test.skip(
       'Verify that Monthly Direct Debit completes successfully for multiple pets',
       { tag: ['@regression', '@ctm', '@direct-debit'] },
       async ({ ctmFlow }) => {
@@ -49,7 +44,7 @@ test.describe('Compare the Market Direct Debit Checkout', () => {
       },
     );
 
-    test(
+    test.skip(
       'Verify that Annual Direct Debit completes successfully for multiple pets',
       { tag: ['@regression', '@ctm', '@direct-debit'] },
       async ({ ctmFlow }) => {

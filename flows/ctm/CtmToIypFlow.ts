@@ -88,6 +88,14 @@ export class CtmToIypFlow {
         }
 
         if (/\/journey\/step3/i.test(iypPage.url())) {
+          if (await paymentPage.isCombinedStepLoaded()) {
+            quotedMonthly = quotedMonthly ?? (await paymentPage.getFrequencyPriceText('monthly'));
+            await summaryPage.verifyAndCompletePrefilledOwnerDetails(
+              withIsolatedUserEmail(user, this.testRunTag),
+            );
+            return;
+          }
+
           await summaryPage.verifyLoaded();
           quotedMonthly = quotedMonthly ?? (await summaryPage.getTotalMonthlyPriceText());
           await summaryPage.verifyAndCompletePrefilledOwnerDetails(

@@ -81,6 +81,14 @@ export class IypPaymentPage extends QuoteJourneyBasePage implements IPaymentPage
     return this.button(method, true);
   }
 
+  async isCombinedStepLoaded(): Promise<boolean> {
+    await this.waitForLoadersToSettle({ appearTimeout: TIMEOUTS.loaderAppearShort });
+    return await this.payMonthlyButton
+      .waitFor({ state: 'visible', timeout: TIMEOUTS.ui })
+      .then(() => true)
+      .catch(() => false);
+  }
+
   async verifyLoaded(): Promise<void> {
     await this.waitForLoadersToSettle({ appearTimeout: TIMEOUTS.loaderAppearShort });
     await expect(this.pageHeading).toBeVisible();
