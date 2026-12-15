@@ -1,0 +1,4 @@
+{
+  "singlePetVetFeeTier": "2000",
+  "multiPetVetFeeTiers": ["4000", "2000"]
+}

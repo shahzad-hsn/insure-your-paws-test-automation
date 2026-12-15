@@ -1,0 +1,10 @@
+{
+  "singlePet": {
+    "riskScenarioName": "petCrossBreedDogLifetime",
+    "petNames": ["Buddy"]
+  },
+  "multiPets": {
+    "riskScenarioName": "petPedigreeDogMaxBenefit",
+    "petNames": ["Charlie", "Luna"]
+  }
+}

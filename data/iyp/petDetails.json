@@ -1,0 +1,38 @@
+{
+  "singlePet": {
+    "name": "Whiskers",
+    "type": "cat",
+    "breedType": "moggie",
+    "gender": "female",
+    "amount": "500",
+    "neutered": true,
+    "postcode": "SW1A 1AA",
+    "ageYears": 5,
+    "policyStart": "today"
+  },
+  "multiPets": [
+    {
+      "name": "Charlie",
+      "type": "dog",
+      "breedType": "pedigree",
+      "breed": "Golden Retriever",
+      "gender": "male",
+      "amount": "950",
+      "neutered": true,
+      "postcode": "SW1A 1AA",
+      "ageYears": 5,
+      "policyStart": "today"
+    },
+    {
+      "name": "Luna",
+      "type": "cat",
+      "breedType": "moggie",
+      "gender": "female",
+      "amount": "500",
+      "neutered": true,
+      "postcode": "SW1A 1AA",
+      "ageYears": 4,
+      "policyStart": "today"
+    }
+  ]
+}

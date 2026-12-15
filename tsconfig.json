@@ -2,13 +2,33 @@
   "compilerOptions": {
     "target": "ES2022",
     "module": "commonjs",
-    "strict": false,
+    "strict": true,
     "esModuleInterop": true,
     "resolveJsonModule": true,
     "skipLibCheck": true,
     "rootDir": ".",
+    "baseUrl": ".",
+    "paths": {
+      "@config/*": ["config/*"],
+      "@pages/*": ["pages/*"],
+      "@components": ["components/index.ts"],
+      "@components/*": ["components/*"],
+      "@flows/*": ["flows/*"],
+      "@fixtures/*": ["fixtures/*"],
+      "@data": ["data/index.ts"],
+      "@data/*": ["data/*"],
+      "@typings/*": ["types/*"],
+      "@utils/*": ["utils/*"]
+    },
     "types": ["node"]
   },
   "include": ["**/*.ts"],
-  "exclude": ["node_modules", "test-results", "playwright-report", "allure-results", "allure-report"]
+  "exclude": [
+    "node_modules",
+    "test-results",
+    "playwright-report",
+    "allure-results",
+    "allure-report",
+    "reports"
+  ]
 }

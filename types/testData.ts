@@ -1,3 +1,5 @@
+import type { SuperValuVetFeeTier } from './domain';
+
 export type PetType = 'cat' | 'dog';
 export type BreedType = 'pedigree' | 'cross' | 'moggie';
 export type PetGender = 'male' | 'female';
@@ -25,6 +27,8 @@ export interface PetScenario {
   breed?: string;
   gender: PetGender;
   amount?: string;
+  /** Used by PetQuote MVC (SuperValu IE) Purchase Value dropdown, e.g. "€250 - €499". */
+  valueRangeLabel?: string;
   didntPay?: boolean;
   neutered: boolean;
   postcode?: string;
@@ -52,11 +56,14 @@ export interface QuoteDetailsData {
 }
 
 export interface UserScenario {
+  title?: string;
   firstName: string;
   lastName: string;
   email: string;
   mobile: string;
   dob: DateParts;
+  eircode?: string;
+  realRewardsNumber?: string;
   marketing?: boolean;
 }
 
@@ -74,8 +81,10 @@ export interface GoCardlessBillingDetails {
 }
 
 export interface BankAccountDetails {
-  sortCode: string;
-  accountNumber: string;
+  sortCode?: string;
+  accountNumber?: string;
+  /** Used by SEPA / Ireland Direct Debit mandates (e.g. DE89370400440532013000). */
+  iban?: string;
 }
 
 export interface DirectDebitPaymentData {
@@ -90,9 +99,15 @@ export interface PayByBankPaymentData {
   billingDetails: GoCardlessBillingDetails;
 }
 
-export interface PaymentDetailsData {
+/** UK brands (IYP Direct & IYP via CTM) support Direct Debit + Annual Pay by Bank. */
+export interface UkPaymentDetailsData {
   directDebit: DirectDebitPaymentData;
   payByBank: PayByBankPaymentData;
+}
+
+/** Ireland brands (Pet Direct IE & SuperValu IE) support SEPA Direct Debit. */
+export interface IePaymentDetailsData {
+  directDebit: DirectDebitPaymentData;
 }
 
 export interface CardPaymentDetails {
@@ -105,4 +120,15 @@ export interface CardPaymentDetails {
 
 export interface CardDetailsData {
   validCard: CardPaymentDetails;
+}
+
+export interface SuperValuCoverData {
+  /** Vet fee tier IDs on Step 3 ("2000" | "4000" | "6000"). */
+  singlePetVetFeeTier: SuperValuVetFeeTier;
+  multiPetVetFeeTiers: SuperValuVetFeeTier[];
+}
+
+export interface CtmRiskScenarioConfig {
+  riskScenarioName: string;
+  petNames: string[];
 }
