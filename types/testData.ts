@@ -131,4 +131,5 @@ export interface SuperValuCoverData {
 export interface CtmRiskScenarioConfig {
   riskScenarioName: string;
   petNames: string[];
+  additionalPets?: PetScenario[];
 }

@@ -226,6 +226,16 @@ function validateCtmScenarios(
       `${source}.${key}`,
       'requires riskScenarioName (string) and petNames (string[])',
     );
+    if (scenario.additionalPets !== undefined) {
+      assertCondition(
+        Array.isArray(scenario.additionalPets),
+        `${source}.${key}.additionalPets`,
+        'must be an array of pet scenarios',
+      );
+      (scenario.additionalPets as unknown[]).forEach((pet, i) =>
+        validatePetScenario(pet, `${source}.${key}.additionalPets[${i}]`),
+      );
+    }
   }
   return data as { singlePet: CtmRiskScenarioConfig; multiPets: CtmRiskScenarioConfig };
 }

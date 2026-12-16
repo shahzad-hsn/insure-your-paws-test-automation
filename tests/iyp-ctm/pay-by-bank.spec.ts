@@ -16,7 +16,7 @@ test.describe('Compare the Market Pay by Bank Checkout', () => {
       },
     );
 
-    test.skip(
+    test(
       'Verify that Annual Pay by Bank completes successfully for multiple pets',
       { tag: ['@regression', '@ctm', '@pay-by-bank'] },
       async ({ ctmFlow }) => {

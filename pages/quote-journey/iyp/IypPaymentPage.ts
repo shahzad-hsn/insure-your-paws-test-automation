@@ -30,6 +30,7 @@ export class IypPaymentPage extends QuoteJourneyBasePage implements IPaymentPage
   private readonly pageHeading: Locator;
   private readonly payAnnuallyButton: Locator;
   private readonly payMonthlyButton: Locator;
+  private readonly editButton: Locator;
   private readonly setupDirectDebitButton: Locator;
   private readonly monthlyDateLabel: Locator;
   private readonly paymentScheduleText: Locator;
@@ -50,6 +51,7 @@ export class IypPaymentPage extends QuoteJourneyBasePage implements IPaymentPage
     this.pageHeading = this.heading('Make a payment');
     this.payAnnuallyButton = page.locator(IYP_PAYMENT_LOCATORS.payAnnuallyButton);
     this.payMonthlyButton = page.locator(IYP_PAYMENT_LOCATORS.payMonthlyButton);
+    this.editButton = this.button('Edit', true);
     this.setupDirectDebitButton = this.button('Set Up Direct Debit');
     this.monthlyDateLabel = this.heading(/Monthly payment date/i).or(
       page.getByText(/Monthly payment date/i),
@@ -87,6 +89,14 @@ export class IypPaymentPage extends QuoteJourneyBasePage implements IPaymentPage
       .waitFor({ state: 'visible', timeout: TIMEOUTS.ui })
       .then(() => true)
       .catch(() => false);
+  }
+
+  /** Clicks the "Edit" button on the combined Step 3 CTM handoff screen to return to Step 2. */
+  async clickEditToQuote(): Promise<void> {
+    await expect(this.editButton).toBeVisible({ timeout: TIMEOUTS.ui });
+    await this.editButton.click();
+    await this.waitForLoadersToSettle({ appearTimeout: TIMEOUTS.loaderAppearShort });
+    await this.verifyActiveStep('Quote', /\/journey\/step2/);
   }
 
   async verifyLoaded(): Promise<void> {

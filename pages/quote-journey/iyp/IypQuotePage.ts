@@ -31,6 +31,7 @@ export class IypQuotePage extends QuoteJourneyBasePage implements IQuotePage {
   private readonly singlePetHeading: Locator;
   private readonly monthlyTotal: Locator;
   private readonly nextButton: Locator;
+  private readonly backButton: Locator;
   private readonly singlePetScope: Locator;
   private readonly accordions: Locator;
 
@@ -42,6 +43,7 @@ export class IypQuotePage extends QuoteJourneyBasePage implements IQuotePage {
     this.singlePetHeading = this.heading(/Customise.*Lifetime Cover/i);
     this.monthlyTotal = page.locator(IYP_QUOTE_LOCATORS.monthlyTotal).last();
     this.nextButton = page.locator(IYP_QUOTE_LOCATORS.nextButton);
+    this.backButton = this.button('Back', true);
     this.singlePetScope = page.locator(IYP_QUOTE_LOCATORS.singlePetScope);
     this.accordions = page.locator(IYP_QUOTE_LOCATORS.petAccordion);
   }
@@ -234,10 +236,29 @@ export class IypQuotePage extends QuoteJourneyBasePage implements IQuotePage {
     await expect(actionBtn).toHaveText(/Selected/i);
   }
 
-  async proceedToSummary(): Promise<void> {
+  /** Navigates back from Step 2 (Quote) to Step 1 (Your pet) to add or edit pets. */
+  async goBackToPetDetails(): Promise<void> {
+    await expect(this.backButton).toBeVisible({ timeout: TIMEOUTS.ui });
+    await this.backButton.click();
+    await this.waitForLoadersToSettle({ appearTimeout: TIMEOUTS.loaderAppearShort });
+    await this.verifyActiveStep('Your pet', /\/journey(?:\/step1)?(?:\?|$)/);
+  }
+
+  async proceedToSummary(allowCombinedStep = false): Promise<void> {
     await expect(this.nextButton).toBeEnabled();
     await this.nextButton.click();
     await this.waitForLoadersToSettle({ appearTimeout: TIMEOUTS.loaderAppearMedium });
+    if (allowCombinedStep) {
+      await expect(this.page).toHaveURL(/\/journey\/step3/);
+      await this.waitForAnyVisible(
+        [
+          { key: 'stepper', locator: this.activeStepIndicator('Summary').first() },
+          { key: 'combined', locator: this.page.locator('[data-id="pay_monthly_btn"]') },
+        ],
+        TIMEOUTS.expect,
+      );
+      return;
+    }
     await this.verifyActiveStep('Summary', /\/journey\/step3/);
   }
 }

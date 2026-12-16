@@ -70,6 +70,15 @@ export class CtmResultsPage extends CtmBasePage {
     await hoverElementsNaturally(this.page, this.providerCtaLocator);
 
     const card = this.insureYourPawsCard();
+    const cardVisible = await card
+      .waitFor({ state: 'visible', timeout: TIMEOUTS.ui })
+      .then(() => true)
+      .catch(() => false);
+
+    if (!cardVisible) {
+      await this.requoteFromSummary();
+    }
+
     await expect(card).toBeVisible({ timeout: TIMEOUTS.dropinReady });
 
     const directCardCta = card
@@ -117,5 +126,30 @@ export class CtmResultsPage extends CtmBasePage {
     });
     await iypPage.waitForLoadState('domcontentloaded');
     return iypPage;
+  }
+
+  /** Re-submits CTM Summary once if Insure Your Paws was omitted from the initial panel response. */
+  private async requoteFromSummary(): Promise<void> {
+    const checkAnswersLink = this.page.getByRole('link', { name: /Check your answers/i }).first();
+    if (!(await checkAnswersLink.isVisible().catch(() => false))) {
+      return;
+    }
+
+    await checkAnswersLink.click();
+    await this.page.waitForURL(/summary/i, { timeout: TIMEOUTS.navigation });
+    await this.assertNotBlockedByWaf('requote summary load');
+
+    const mainScope = this.page.locator('main');
+    const agreeCheckbox = mainScope.getByRole('checkbox').last();
+    if (await agreeCheckbox.isVisible({ timeout: TIMEOUTS.shortUi }).catch(() => false)) {
+      if (!(await agreeCheckbox.isChecked())) {
+        await agreeCheckbox.check();
+      }
+    }
+
+    const getQuotesButton = mainScope.getByRole('button', { name: /Get quotes/i }).first();
+    await expect(getQuotesButton).toBeVisible({ timeout: TIMEOUTS.ui });
+    await getQuotesButton.click();
+    await this.verifyResultsLoaded();
   }
 }

@@ -16,7 +16,7 @@ test.describe('Compare the Market Direct Debit Checkout', () => {
       },
     );
 
-    test.skip(
+    test(
       'Verify that Monthly Direct Debit completes successfully for multiple pets',
       { tag: ['@regression', '@ctm', '@direct-debit'] },
       async ({ ctmFlow }) => {
@@ -44,7 +44,7 @@ test.describe('Compare the Market Direct Debit Checkout', () => {
       },
     );
 
-    test.skip(
+    test(
       'Verify that Annual Direct Debit completes successfully for multiple pets',
       { tag: ['@regression', '@ctm', '@direct-debit'] },
       async ({ ctmFlow }) => {
