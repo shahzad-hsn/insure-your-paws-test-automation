@@ -15,6 +15,7 @@ if (!process.env.NODE_OPTIONS?.includes('--no-deprecation')) {
 }
 
 const isCI = !!process.env.CI;
+const useSystemChrome = process.env.PW_USE_SYSTEM_CHROME === 'true';
 const environment = process.env.TEST_ENV || 'staging';
 
 interface BasicAuthEnvVars {
@@ -27,9 +28,9 @@ const CTM_LAUNCH_ARGS = [
   '--disable-infobars',
 ] as const;
 
-/** Local: real Chrome maximized. CI: bundled Chromium (no system Chrome required). */
+/** Local: real Chrome maximized. CI: bundled Chromium unless `PW_USE_SYSTEM_CHROME=true`. */
 function browserProjectUse(ci: boolean, extraArgs: readonly string[] = []) {
-  if (ci) {
+  if (ci && !useSystemChrome) {
     return {
       browserName: 'chromium' as const,
       viewport: { width: 1440, height: 900 },
@@ -40,9 +41,13 @@ function browserProjectUse(ci: boolean, extraArgs: readonly string[] = []) {
   }
   return {
     channel: 'chrome' as const,
-    viewport: null,
+    viewport: ci ? { width: 1440, height: 900 } : null,
     launchOptions: {
-      args: ['--start-maximized', '--disable-features=VizDisplayCompositor', ...extraArgs],
+      args: [
+        ...(ci ? [] : ['--start-maximized']),
+        '--disable-features=VizDisplayCompositor',
+        ...extraArgs,
+      ],
     },
   };
 }
@@ -116,7 +121,11 @@ export default defineConfig<BrandProjectOptions>({
         },
         environmentInfo: {
           Environment: environment,
-          Browser: isCI ? 'Chromium (Headless)' : 'Google Chrome',
+          Browser: isCI
+            ? useSystemChrome
+              ? 'Google Chrome (Headless)'
+              : 'Chromium (Headless)'
+            : 'Google Chrome',
           'Node.js': process.version,
           Platform: process.platform,
         },
