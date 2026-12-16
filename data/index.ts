@@ -2,7 +2,6 @@ import iypPetDetails from './iyp/petDetails.json';
 import iypQuoteDetails from './iyp/quoteDetails.json';
 import iypPersonalDetails from './iyp/personalDetails.json';
 import iypPaymentDetails from './iyp/paymentDetails.json';
-import iypCardDetails from './iyp/cardDetails.json';
 
 import ctmScenarios from './ctm/scenarios.json';
 
@@ -17,7 +16,6 @@ import supervaluPersonalDetails from './supervalu/personalDetails.json';
 import supervaluPaymentDetails from './supervalu/paymentDetails.json';
 
 import type {
-  CardDetailsData,
   CtmRiskScenarioConfig,
   DirectDebitPaymentData,
   GoCardlessBillingDetails,
@@ -185,19 +183,6 @@ function validateIePaymentDetails(raw: unknown, source: string): IePaymentDetail
   };
 }
 
-function validateCardDetails(raw: unknown, source: string): CardDetailsData {
-  const card = (raw as Record<string, unknown>)?.validCard as Record<string, unknown> | undefined;
-  assertCondition(card && typeof card === 'object', source, 'missing validCard');
-  for (const key of ['cardNumber', 'securityCode', 'cardholderName'] as const) {
-    assertCondition(
-      typeof card[key] === 'string' && String(card[key]).trim(),
-      source,
-      `missing validCard.${key}`,
-    );
-  }
-  return raw as CardDetailsData;
-}
-
 function validateSuperValuCover(raw: unknown, source: string): SuperValuCoverData {
   const data = raw as Record<string, unknown>;
   assertCondition(
@@ -249,7 +234,6 @@ export const iypData = {
   quotes: iypQuoteDetails as QuoteDetailsData,
   personal: validatePersonalDetails(iypPersonalDetails, 'data/iyp/personalDetails.json'),
   payment: validateUkPaymentDetails(iypPaymentDetails, 'data/iyp/paymentDetails.json'),
-  card: validateCardDetails(iypCardDetails, 'data/iyp/cardDetails.json'),
 };
 
 export const ctmData = {

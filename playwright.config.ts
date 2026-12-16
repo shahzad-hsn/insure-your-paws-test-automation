@@ -60,7 +60,6 @@ function createBrandProject(
   return {
     name: brandKey,
     testDir: `./tests/${brandKey}`,
-    ...(isCtm ? { retries: 0 } : {}),
     use: {
       ...browserProjectUse(isCI, isCtm ? CTM_LAUNCH_ARGS : []),
       brandKey,

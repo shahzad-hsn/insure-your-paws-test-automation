@@ -15,12 +15,7 @@ import {
   type IQuotePage,
   type ISummaryPage,
 } from '@pages/quote-journey';
-import {
-  CardPaymentFlow,
-  DirectDebitFlow,
-  PayByBankFlow,
-  QuoteJourneyFlow,
-} from '@flows/quote-journey';
+import { DirectDebitFlow, PayByBankFlow, QuoteJourneyFlow } from '@flows/quote-journey';
 import { baseTest } from './base.fixtures';
 
 export type QuoteJourneyFixtures = {
@@ -32,7 +27,6 @@ export type QuoteJourneyFixtures = {
   journey: QuoteJourneyFlow;
   directDebitFlow: DirectDebitFlow;
   payByBankFlow: PayByBankFlow;
-  cardPaymentFlow: CardPaymentFlow;
 };
 
 /**
@@ -86,8 +80,5 @@ export const quoteJourneyTest = baseTest.extend<QuoteJourneyFixtures>({
   },
   payByBankFlow: async ({ brand, paymentPage, testRunTag }, use) => {
     await use(new PayByBankFlow(brand, paymentPage, testRunTag));
-  },
-  cardPaymentFlow: async ({ brand, paymentPage }, use) => {
-    await use(new CardPaymentFlow(brand, paymentPage));
   },
 });

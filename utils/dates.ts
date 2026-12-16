@@ -29,12 +29,3 @@ export function getFutureDateFormatted(daysAhead: number): string {
 export function formatSlashDate(parts: DateParts): string {
   return `${parts.day.padStart(2, '0')}/${parts.month.padStart(2, '0')}/${parts.year}`;
 }
-
-/** Generates a future `MM/YY` card expiry string so test cards never expire over time. */
-export function getFutureCardExpiry(monthsAhead = 6): string {
-  const date = new Date();
-  date.setMonth(date.getMonth() + monthsAhead);
-  const mm = String(date.getMonth() + 1).padStart(2, '0');
-  const yy = String(date.getFullYear()).slice(-2);
-  return `${mm}/${yy}`;
-}

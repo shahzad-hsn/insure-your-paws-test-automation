@@ -1,8 +1,0 @@
-{
-  "validCard": {
-    "cardNumber": "4263970000005262",
-    "securityCode": "123",
-    "cardholderName": "John Smith",
-    "expiryMonthsAhead": 6
-  }
-}

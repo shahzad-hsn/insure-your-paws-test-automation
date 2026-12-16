@@ -2,18 +2,23 @@
  * ============================================================================
  *  Jenkinsfile-Smoke
  *  ----------------------------------------------------------------------------
- *  IYP UI — Playwright @smoke suite (no schedule; build with parameters only).
+ *  Cover-More Blue Pet Insurance — Playwright Multi-Brand Pipeline
+ *  (IYP Direct, IYP via CTM, Pet Direct IE, SuperValu IE; build with parameters).
  *
  *  Build with Parameters:
- *    1. ENVIRONMENT     — staging / uat
- *    2. WORKERS         — Playwright workers (default 2)
- *    3. EMAIL_RECIPIENT — optional; notified on failure/unstable (Email Extension)
+ *    1. BRANDS          — all / active-without-ctm / iyp-direct / iyp-ctm / pet-direct / supervalu
+ *    2. SUITE           — @smoke (4 smoke tests) / all (full 20-policy suite)
+ *    3. ENVIRONMENT     — staging / uat (applies to IYP Direct)
+ *    4. WORKERS         — Playwright workers (default 2)
+ *    5. EMAIL_RECIPIENT — optional; notified on failure/unstable (Email Extension)
  *
  *  Jenkins prerequisites (same server as insure-your-paws-api):
  *    - NodeJS tool named 'NodeJS'
  *    - Credential 'iyp-basic-auth' — Username/Password for Apache HTTP Basic on
- *      staging/uat (same values as local .env HTTP_USERNAME / HTTP_PASSWORD).
+ *      IYP staging/uat (same values as local .env HTTP_USERNAME / HTTP_PASSWORD).
  *      Must be credential kind "Username with password", not Secret text.
+ *    - (Optional, required for iyp-ctm) Credential 'ctm-basic-auth' — Username/Password
+ *      for Compare the Market UAT (CTM_HTTP_USERNAME / CTM_HTTP_PASSWORD).
  *    - HTML Publisher plugin
  *    - (Recommended) Allure Jenkins Plugin — also publishes generated allure-report via HTML
  *    - (Optional) Email Extension plugin for EMAIL_RECIPIENT
@@ -36,9 +41,23 @@ pipeline {
 
     parameters {
         choice(
+            name: 'BRANDS',
+            choices: ['all', 'active-without-ctm', 'iyp-direct', 'iyp-ctm', 'pet-direct', 'supervalu'],
+            description: '''Brand projects to run:
+all                — all 4 brands (iyp-direct, iyp-ctm, pet-direct, supervalu)
+active-without-ctm — iyp-direct, pet-direct, supervalu (skip CTM if VPN/UAT auth unavailable)'''
+        )
+        choice(
+            name: 'SUITE',
+            choices: ['@smoke', 'all'],
+            description: '''Test slice:
+@smoke — smoke checks across selected brands
+all    — full E2E policy suite across selected brands'''
+        )
+        choice(
             name: 'ENVIRONMENT',
             choices: ['staging', 'uat'],
-            description: '''Target site for smoke tests.
+            description: '''Target site for IYP Direct.
 staging — https://staging.insureyourpaws.co.uk/ (default; matches local suite)
 uat     — https://uat.insureyourpaws.co.uk/ (UI may differ from staging journey)'''
         )
@@ -77,9 +96,24 @@ uat     — https://uat.insureyourpaws.co.uk/ (UI may differ from staging journe
                         ? 'https://uat.insureyourpaws.co.uk/'
                         : 'https://staging.insureyourpaws.co.uk/'
 
+                    def projectMap = [
+                        'all'               : '--project=iyp-direct --project=iyp-ctm --project=pet-direct --project=supervalu',
+                        'active-without-ctm': '--project=iyp-direct --project=pet-direct --project=supervalu',
+                        'iyp-direct'        : '--project=iyp-direct',
+                        'iyp-ctm'           : '--project=iyp-ctm',
+                        'pet-direct'        : '--project=pet-direct',
+                        'supervalu'         : '--project=supervalu',
+                    ]
+                    env.PW_PROJECT_ARGS = projectMap[params.BRANDS] ?: '--project=iyp-direct'
+                    env.PW_GREP_ARGS = params.SUITE == '@smoke' ? '--grep @smoke' : ''
+                    env.INCLUDES_IYP = (params.BRANDS in ['all', 'active-without-ctm', 'iyp-direct']) ? 'true' : 'false'
+                    env.INCLUDES_CTM = (params.BRANDS in ['all', 'iyp-ctm']) ? 'true' : 'false'
+
                     echo '=========================================='
-                    echo '  IYP UI — Playwright Smoke'
+                    echo '  Pet Insurance E2E — Playwright'
                     echo '=========================================='
+                    echo "Brands      : ${params.BRANDS} (${env.PW_PROJECT_ARGS})"
+                    echo "Suite       : ${params.SUITE}"
                     echo "Environment : ${params.ENVIRONMENT}"
                     echo "Base URL    : ${env.BASE_URL}"
                     echo "Workers     : ${params.WORKERS}"
@@ -154,6 +188,9 @@ uat     — https://uat.insureyourpaws.co.uk/ (UI may differ from staging journe
         }
 
         stage('Verify HTTP Basic Auth') {
+            when {
+                expression { return env.INCLUDES_IYP == 'true' }
+            }
             steps {
                 // Fail fast if Jenkins credential is wrong for Apache on staging/uat.
                 withCredentials([usernamePassword(
@@ -207,31 +244,30 @@ uat     — https://uat.insureyourpaws.co.uk/ (UI may differ from staging journe
             }
         }
 
-        stage('Run Smoke Tests') {
+        stage('Run Playwright Tests') {
             steps {
-                withCredentials([usernamePassword(
-                    credentialsId: 'iyp-basic-auth',
-                    usernameVariable: 'HTTP_USERNAME',
-                    passwordVariable: 'HTTP_PASSWORD'
-                )]) {
-                    script {
-                        catchError(buildResult: 'FAILURE', stageResult: 'FAILURE') {
-                            if (isUnix()) {
-                                sh """#!/bin/bash
-                                    set -o pipefail
-                                    export CI=true
-                                    export BASE_URL='${env.BASE_URL}'
-                                    # HTTP_USERNAME / HTTP_PASSWORD come from withCredentials
-                                    npx playwright test --project=iyp-direct --grep @smoke --workers=${params.WORKERS} 2>&1 | tee smoke-test-output.log
-                                """
-                            } else {
-                                bat """
-                                    set CI=true
-                                    set BASE_URL=${env.BASE_URL}
-                                    npx playwright test --project=iyp-direct --grep @smoke --workers=${params.WORKERS} > smoke-test-output.log 2>&1
-                                    type smoke-test-output.log
-                                    exit /b %ERRORLEVEL%
-                                """
+                script {
+                    withOptionalCreds('iyp-basic-auth', 'HTTP_USERNAME', 'HTTP_PASSWORD') {
+                        withOptionalCreds('ctm-basic-auth', 'CTM_HTTP_USERNAME', 'CTM_HTTP_PASSWORD') {
+                            catchError(buildResult: 'FAILURE', stageResult: 'FAILURE') {
+                                def pwCmd = "npx playwright test ${env.PW_PROJECT_ARGS} ${env.PW_GREP_ARGS} --workers=${params.WORKERS}".replaceAll(/\s+/, ' ').trim()
+                                echo "Running: ${pwCmd}"
+                                if (isUnix()) {
+                                    sh """#!/bin/bash
+                                        set -o pipefail
+                                        export CI=true
+                                        export BASE_URL='${env.BASE_URL}'
+                                        ${pwCmd} 2>&1 | tee smoke-test-output.log
+                                    """
+                                } else {
+                                    bat """
+                                        set CI=true
+                                        set BASE_URL=${env.BASE_URL}
+                                        ${pwCmd} > smoke-test-output.log 2>&1
+                                        type smoke-test-output.log
+                                        exit /b %ERRORLEVEL%
+                                    """
+                                }
                             }
                         }
                     }
@@ -333,10 +369,12 @@ uat     — https://uat.insureyourpaws.co.uk/ (UI may differ from staging journe
         always {
             script {
                 echo '=========================================='
-                echo '  IYP UI Smoke — Completed'
+                echo '  Pet Insurance E2E — Completed'
                 echo '=========================================='
                 echo "Result      : ${currentBuild.result ?: 'SUCCESS'}"
                 echo "Duration    : ${currentBuild.durationString}"
+                echo "Brands      : ${params.BRANDS}"
+                echo "Suite       : ${params.SUITE}"
                 echo "Environment : ${params.ENVIRONMENT}"
                 echo "Base URL    : ${env.BASE_URL}"
                 echo '=========================================='
@@ -348,14 +386,29 @@ uat     — https://uat.insureyourpaws.co.uk/ (UI may differ from staging journe
                 notifySmokeEmail()
             }
         }
-        success  { echo 'Smoke suite passed.' }
-        unstable { echo 'Smoke suite unstable — check Allure / Playwright report tabs.' }
-        failure  { echo 'Smoke suite failed — check Allure / Playwright report tabs.' }
+        success  { echo 'Playwright suite passed.' }
+        unstable { echo 'Playwright suite unstable — check Allure / Playwright report tabs.' }
+        failure  { echo 'Playwright suite failed — check Allure / Playwright report tabs.' }
         cleanup {
             catchError(buildResult: null, stageResult: null) {
                 cleanWs(deleteDirs: true, patterns: [[pattern: 'node_modules', type: 'INCLUDE']])
             }
         }
+    }
+}
+
+def withOptionalCreds(String credId, String userVar, String passVar, Closure body) {
+    try {
+        withCredentials([usernamePassword(
+            credentialsId: credId,
+            usernameVariable: userVar,
+            passwordVariable: passVar
+        )]) {
+            body()
+        }
+    } catch (Exception e) {
+        echo "Credential '${credId}' not bound (${e.message}); continuing without overriding ${userVar}/${passVar}."
+        body()
     }
 }
 
@@ -372,9 +425,11 @@ def notifySmokeEmail() {
         return
     }
 
-    def subject = "[IYP UI Smoke] ${status} — ${params.ENVIRONMENT} — #${env.BUILD_NUMBER}"
-    def body = """IYP UI Playwright smoke finished: ${status}
+    def subject = "[Pet Insurance UI ${params.SUITE}] ${status} — ${params.BRANDS} (${params.ENVIRONMENT}) — #${env.BUILD_NUMBER}"
+    def body = """Pet Insurance Playwright run finished: ${status}
 
+Brands      : ${params.BRANDS}
+Suite       : ${params.SUITE}
 Environment : ${params.ENVIRONMENT}
 Base URL    : ${env.BASE_URL}
 Build       : ${env.BUILD_URL}

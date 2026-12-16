@@ -110,18 +110,6 @@ export interface IePaymentDetailsData {
   directDebit: DirectDebitPaymentData;
 }
 
-export interface CardPaymentDetails {
-  cardNumber: string;
-  securityCode: string;
-  cardholderName: string;
-  expiry?: string;
-  expiryMonthsAhead?: number;
-}
-
-export interface CardDetailsData {
-  validCard: CardPaymentDetails;
-}
-
 export interface SuperValuCoverData {
   /** Vet fee tier IDs on Step 3 ("2000" | "4000" | "6000"). */
   singlePetVetFeeTier: SuperValuVetFeeTier;

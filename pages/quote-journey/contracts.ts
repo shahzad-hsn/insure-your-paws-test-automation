@@ -1,17 +1,6 @@
-import type {
-  BluePaymentsCardForm,
-  GoCardlessDropin,
-  GoCardlessLaunchResult,
-  MentionMeModal,
-} from '@components';
+import type { GoCardlessDropin, GoCardlessLaunchResult, MentionMeModal } from '@components';
 import type { AnnualPaymentMethod, PaymentFrequency } from '@typings/domain';
-import type {
-  Address,
-  CardPaymentDetails,
-  PetScenario,
-  QuoteScenario,
-  UserScenario,
-} from '@typings/testData';
+import type { Address, PetScenario, QuoteScenario, UserScenario } from '@typings/testData';
 
 export type { AnnualPaymentMethod, PaymentFrequency };
 
@@ -52,7 +41,6 @@ export interface ISummaryPage {
 /** Shared contract for Step 4 Payment pages (`IypPaymentPage`, `PetDirectPaymentPage`). */
 export interface IPaymentPage {
   readonly goCardless: GoCardlessDropin;
-  readonly cardForm: BluePaymentsCardForm;
   readonly mentionMe: MentionMeModal;
   dismissCookieConsentIfPresent(): Promise<void>;
   verifyLoaded(): Promise<void>;
@@ -61,7 +49,6 @@ export interface IPaymentPage {
   selectMonthlyPaymentDate(option?: string | RegExp | number): Promise<string>;
   verifyMonthlyScheduleMatches(monthlyPrice: string): Promise<void>;
   selectAnnualMethod(method: AnnualPaymentMethod): Promise<void>;
-  fillAndSubmitCardPayment(card: CardPaymentDetails): Promise<string>;
   launchDirectDebitDropin(frequency: PaymentFrequency): Promise<GoCardlessLaunchResult>;
   launchPayByBankDropin(): Promise<GoCardlessLaunchResult>;
   verifyPolicyIssuedSuccess(expectedPetCount?: number): Promise<string[]>;

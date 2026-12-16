@@ -30,7 +30,7 @@ export const BRANDS: Record<BrandKey, BrandConfig> = {
     currencySymbol: '£',
     locale: 'en-GB',
     country: 'United Kingdom',
-    expectedPolicies: 8,
+    expectedPolicies: 6,
   },
   'iyp-ctm': {
     key: 'iyp-ctm',

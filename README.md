@@ -4,7 +4,7 @@ End-to-end Playwright + TypeScript Page Object Model (POM) automation framework 
 
 | Jira Story   | Playwright Project | Brand / Environment                                                  | Region        | Payment Coverage                                                                                           |
 | ------------ | ------------------ | -------------------------------------------------------------------- | ------------- | ---------------------------------------------------------------------------------------------------------- |
-| **PET-2526** | `iyp-direct`       | Insure Your Paws (`staging.insureyourpaws.co.uk`)                    | UK (`£`)      | Monthly DD, Annual DD, Annual Pay by Bank, Annual Card × (Single + Multi-Pet)                              |
+| **PET-2526** | `iyp-direct`       | Insure Your Paws (`staging.insureyourpaws.co.uk`)                    | UK (`£`)      | Monthly DD, Annual DD, Annual Pay by Bank × (Single + Multi-Pet)                                           |
 | **PET-2527** | `pet-direct`       | Pet Direct (`stg.petinsurance.ie` → `petie.ppr.halolynx.com`)        | Ireland (`€`) | Monthly DD, Annual DD × (Single + Multi-Pet) _(requires corporate/IE VPN)_                                 |
 | **PET-2528** | `supervalu`        | SuperValu Affiliate (`stagingsupervalu.petquote.ie`)                 | Ireland (`€`) | Monthly DD, Annual DD × (Single + Multi-Pet)                                                               |
 | **PET-2529** | `iyp-ctm`          | IYP via Compare the Market (`journey-gateway-product.uat.ctmers.io`) | UK (`£`)      | Monthly DD, Annual DD, Annual Pay by Bank × (Single + Multi-Pet) _(requires CTM UAT auth + WAF allowlist)_ |
@@ -39,17 +39,16 @@ End-to-end Playwright + TypeScript Page Object Model (POM) automation framework 
 ├── components/                     # Reusable cross-brand third-party UI widgets (composition via utils/waits.ts)
 │   ├── GoCardlessDropin.ts         # Shared UK & IE iframe launch, readiness, amount, billing + readonly bankAuth
 │   ├── GoCardlessBankAuth.ts       # UK (Open Banking + BACS) & IE (SEPA IBAN) bank auth/mandate flows
-│   ├── BluePaymentsCardForm.ts     # Inline card payment form
 │   ├── CookieBanner.ts             # OneTrust cookie banner (on-demand + Playwright auto locator handler)
 │   └── MentionMeModal.ts           # Post-payment referral modal
 ├── flows/                          # Multi-page business journeys + Allure step reporting
-│   ├── quote-journey/              # QuoteJourneyFlow, DirectDebitFlow, PayByBankFlow, CardPaymentFlow
+│   ├── quote-journey/              # QuoteJourneyFlow, DirectDebitFlow, PayByBankFlow
 │   ├── supervalu/                  # SuperValuJourneyFlow (Step 3 Add Pet -> Step 1 -> Step 3 loop)
 │   └── ctm/                        # CtmToIypFlow (CTM -> dynamic IYP handoff with pre-fill verification)
 ├── data/                           # Per-brand JSON test data + runtime schema validators in data/index.ts
 ├── fixtures/                       # Modular Playwright DI fixtures composed in fixtures/test.ts
 ├── tests/                          # Clean specs per brand (zero Allure imports; 3 tags: @smoke|@regression, @brand, @payment)
-│   ├── iyp-direct/                 # direct-debit.spec.ts, pay-by-bank.spec.ts, card-payment.spec.ts
+│   ├── iyp-direct/                 # direct-debit.spec.ts, pay-by-bank.spec.ts
 │   ├── iyp-ctm/                    # direct-debit.spec.ts, pay-by-bank.spec.ts
 │   ├── pet-direct/                 # direct-debit.spec.ts
 │   └── supervalu/                  # direct-debit.spec.ts
@@ -77,21 +76,21 @@ CTM_HTTP_PASSWORD=your_ctm_uat_password
 
 ## Running Tests
 
-| Command                   | Description                                                                                                                                                                        |
-| ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `npm run test:active`     | Run all 3 active brands (`iyp-direct`, `pet-direct`, `supervalu`)                                                                                                                  |
-| `npm run test:all`        | Run all 4 projects (including `iyp-ctm`)                                                                                                                                           |
-| `npm run test:smoke`      | Fast cross-brand `@smoke` subset across the 3 active brands (`iyp-direct`, `pet-direct`, `supervalu`) — 5 tests _(CI Jenkins `Jenkinsfile-Smoke` runs `iyp-direct` `@smoke` only)_ |
-| `npm run test:iyp`        | **PET-2526** — Insure Your Paws Direct UK (8 tests)                                                                                                                                |
-| `npm run test:pet-direct` | **PET-2527** — Pet Direct Ireland (4 tests — requires VPN)                                                                                                                         |
-| `npm run test:supervalu`  | **PET-2528** — SuperValu Affiliate Ireland (4 tests)                                                                                                                               |
-| `npm run test:ctm`        | **PET-2529** — IYP via Compare the Market UK (6 tests)                                                                                                                             |
-| `npm run typecheck`       | Strict TypeScript check (`tsc --noEmit`)                                                                                                                                           |
-| `npm run lint`            | ESLint + `eslint-plugin-playwright` POM guardrails                                                                                                                                 |
-| `npm run format:check`    | Prettier formatting check (`npm run format` to auto-format)                                                                                                                        |
-| `npm run test:allure`     | Clean, run active suite, and generate Allure report                                                                                                                                |
-| `npm run allure:open`     | Open generated Allure report                                                                                                                                                       |
-| `npm run report`          | Open Playwright HTML report                                                                                                                                                        |
+| Command                   | Description                                                                                                                                                |
+| ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `npm run test:active`     | Run all 4 configured brand projects (`iyp-direct`, `iyp-ctm`, `pet-direct`, `supervalu`)                                                                   |
+| `npm run test:all`        | Run all 4 projects (20 policies total)                                                                                                                     |
+| `npm run test:smoke`      | Fast cross-brand `@smoke` subset across all 4 brands (`iyp-direct`, `iyp-ctm`, `pet-direct`, `supervalu`) _(parameterized in `jenkins/Jenkinsfile-Smoke`)_ |
+| `npm run test:iyp`        | **PET-2526** — Insure Your Paws Direct UK (6 tests)                                                                                                        |
+| `npm run test:pet-direct` | **PET-2527** — Pet Direct Ireland (4 tests — requires VPN)                                                                                                 |
+| `npm run test:supervalu`  | **PET-2528** — SuperValu Affiliate Ireland (4 tests)                                                                                                       |
+| `npm run test:ctm`        | **PET-2529** — IYP via Compare the Market UK (6 tests)                                                                                                     |
+| `npm run typecheck`       | Strict TypeScript check (`tsc --noEmit`)                                                                                                                   |
+| `npm run lint`            | ESLint + `eslint-plugin-playwright` POM guardrails                                                                                                         |
+| `npm run format:check`    | Prettier formatting check (`npm run format` to auto-format)                                                                                                |
+| `npm run test:allure`     | Clean, run all 4 brand projects, and generate Allure report                                                                                                |
+| `npm run allure:open`     | Open generated Allure report                                                                                                                               |
+| `npm run report`          | Open Playwright HTML report                                                                                                                                |
 
 Recommended runtime: **Node.js 22 LTS** (see `.nvmrc`). Useful env overrides:
 
