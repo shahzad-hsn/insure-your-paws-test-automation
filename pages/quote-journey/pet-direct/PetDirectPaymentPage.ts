@@ -1,13 +1,7 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 import { TIMEOUTS } from '@config/timeouts';
-import {
-  BluePaymentsCardForm,
-  GoCardlessDropin,
-  MentionMeModal,
-  type GoCardlessLaunchResult,
-} from '@components';
+import { GoCardlessDropin, MentionMeModal, type GoCardlessLaunchResult } from '@components';
 import type { AnnualPaymentMethod, PaymentFrequency } from '@typings/domain';
-import type { CardPaymentDetails } from '@typings/testData';
 import { extractPolicyNumbers } from '@utils/stringUtils';
 import type { IPaymentPage } from '../contracts';
 import { QuoteJourneyBasePage } from '../QuoteJourneyBasePage';
@@ -24,7 +18,6 @@ const PET_DIRECT_PAYMENT_LOCATORS = {
 /** Pet Direct Ireland (v2) Step 4 — Payment & Policy Confirmation. */
 export class PetDirectPaymentPage extends QuoteJourneyBasePage implements IPaymentPage {
   readonly goCardless: GoCardlessDropin;
-  readonly cardForm: BluePaymentsCardForm;
   readonly mentionMe: MentionMeModal;
 
   private readonly pageHeading: Locator;
@@ -41,7 +34,6 @@ export class PetDirectPaymentPage extends QuoteJourneyBasePage implements IPayme
   constructor(page: Page) {
     super(page, PET_DIRECT_BASE_SELECTORS);
     this.goCardless = new GoCardlessDropin(page, this.getLoaderLocators());
-    this.cardForm = new BluePaymentsCardForm(page);
     this.mentionMe = new MentionMeModal(page);
 
     this.pageHeading = this.heading('Make a payment');
@@ -122,36 +114,9 @@ export class PetDirectPaymentPage extends QuoteJourneyBasePage implements IPayme
 
     const methodBtn = this.annualMethodButton(method);
     await expect(methodBtn).toBeVisible();
-
-    if (method === 'Card') {
-      await this.runWithApiAndLoader(
-        async () => {
-          await methodBtn.click();
-        },
-        {
-          urlPattern: /\/card\/payment\/initialize/i,
-          method: 'POST',
-          appearTimeout: TIMEOUTS.loaderAppearMedium,
-        },
-      );
-      await this.cardForm.verifyVisible();
-      return;
-    }
-
     await methodBtn.click();
     await expect(this.setupDirectDebitButton).toBeVisible();
     await expect(this.setupDirectDebitButton).toBeEnabled();
-  }
-
-  async fillAndSubmitCardPayment(card: CardPaymentDetails): Promise<string> {
-    const expiry = await this.cardForm.fillDetails(card);
-    await this.cardForm.submit(async () => {
-      await this.waitForLoadersToSettle({
-        appearTimeout: TIMEOUTS.loaderAppearLong,
-        timeout: TIMEOUTS.loader,
-      });
-    });
-    return expiry;
   }
 
   async launchDirectDebitDropin(frequency: PaymentFrequency): Promise<GoCardlessLaunchResult> {

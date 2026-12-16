@@ -187,6 +187,21 @@ export class IypPetDetailsPage extends QuoteJourneyBasePage implements IPetDetai
     await expect(this.petNameInput(expectedNewPetIndex)).toBeVisible();
   }
 
+  /** Returns the current name input value for the pet card at `petIndex`. */
+  async getPetName(petIndex = 0): Promise<string> {
+    return (await this.petNameInput(petIndex).inputValue()).trim();
+  }
+
+  /** Checks the excluded-breed confirmation checkbox if shown for the pet at `petIndex`. */
+  async ensureExcludedBreedConfirmed(petIndex = 0): Promise<void> {
+    const confirmMix = this.excludedBreedConfirmCheckbox(petIndex);
+    if (await confirmMix.isVisible().catch(() => false)) {
+      if (!(await confirmMix.isChecked())) {
+        await confirmMix.check();
+      }
+    }
+  }
+
   private async selectBreedIfRequired(pet: PetScenario, petIndex: number): Promise<void> {
     const needsBreedDropdown = pet.type === 'dog' || pet.breedType !== 'moggie';
     if (!needsBreedDropdown) {
@@ -195,13 +210,7 @@ export class IypPetDetailsPage extends QuoteJourneyBasePage implements IPetDetai
 
     const option = pet.breed && pet.breed !== 'first' ? literalRegex(pet.breed) : 0;
     await this.selectReactSelectOption(`pets[${petIndex}].breed`, option);
-
-    const confirmMix = this.excludedBreedConfirmCheckbox(petIndex);
-    if (await confirmMix.isVisible().catch(() => false)) {
-      if (!(await confirmMix.isChecked())) {
-        await confirmMix.check();
-      }
-    }
+    await this.ensureExcludedBreedConfirmed(petIndex);
   }
 
   /** Performs UK postcode lookup via "Find Address" and picks from `selected_address`. */

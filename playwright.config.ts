@@ -22,14 +22,19 @@ interface BasicAuthEnvVars {
   passwordVar: string;
 }
 
+const CTM_LAUNCH_ARGS = [
+  '--disable-blink-features=AutomationControlled',
+  '--disable-infobars',
+] as const;
+
 /** Local: real Chrome maximized. CI: bundled Chromium (no system Chrome required). */
-function browserProjectUse(ci: boolean) {
+function browserProjectUse(ci: boolean, extraArgs: readonly string[] = []) {
   if (ci) {
     return {
       browserName: 'chromium' as const,
       viewport: { width: 1440, height: 900 },
       launchOptions: {
-        args: ['--disable-features=VizDisplayCompositor'],
+        args: ['--disable-features=VizDisplayCompositor', ...extraArgs],
       },
     };
   }
@@ -37,7 +42,7 @@ function browserProjectUse(ci: boolean) {
     channel: 'chrome' as const,
     viewport: null,
     launchOptions: {
-      args: ['--start-maximized', '--disable-features=VizDisplayCompositor'],
+      args: ['--start-maximized', '--disable-features=VizDisplayCompositor', ...extraArgs],
     },
   };
 }
@@ -48,6 +53,7 @@ function createBrandProject(
   basicAuth?: BasicAuthEnvVars,
 ): PlaywrightTestProject<BrandProjectOptions> {
   const brand = BRANDS[brandKey];
+  const isCtm = brandKey === 'iyp-ctm';
   const username = basicAuth ? process.env[basicAuth.usernameVar] : undefined;
   const password = basicAuth ? process.env[basicAuth.passwordVar] || '' : '';
 
@@ -55,10 +61,16 @@ function createBrandProject(
     name: brandKey,
     testDir: `./tests/${brandKey}`,
     use: {
-      ...browserProjectUse(isCI),
+      ...browserProjectUse(isCI, isCtm ? CTM_LAUNCH_ARGS : []),
       brandKey,
       baseURL: brand.baseURL,
       locale: brand.locale,
+      ...(isCtm
+        ? {
+            timezoneId: 'Europe/London',
+            permissions: ['geolocation'],
+          }
+        : {}),
       ...(username
         ? {
             httpCredentials: {

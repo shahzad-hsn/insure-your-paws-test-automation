@@ -4,6 +4,7 @@ import { recordParameters, step } from '@utils/reporting';
 import { withIsolatedUserEmail } from '@utils/testDataFactory';
 import {
   IypPaymentPage,
+  IypPetDetailsPage,
   IypQuotePage,
   IypSummaryPage,
   type IPaymentPage,
@@ -14,6 +15,7 @@ import type {
   CtmRiskScenarioConfig,
   DirectDebitPaymentData,
   PayByBankPaymentData,
+  PetScenario,
   UserScenario,
 } from '@typings/testData';
 
@@ -70,29 +72,48 @@ export class CtmToIypFlow {
       },
     );
 
+    const petDetailsPage = new IypPetDetailsPage(iypPage);
     const quotePage = new IypQuotePage(iypPage, this.brand.currencySymbol);
     const summaryPage = new IypSummaryPage(iypPage);
     const paymentPage = new IypPaymentPage(iypPage);
 
     let quotedMonthly: string | undefined;
+    let petNames = scenario.petNames;
 
     await step(
       'Complete remaining Quote Journey steps after CTM handoff to reach Payment',
       async () => {
         await paymentPage.dismissCookieConsentIfPresent();
 
-        if (/\/journey\/step2/i.test(iypPage.url())) {
-          await quotePage.verifyLoaded(scenario.petNames);
+        if (scenario.additionalPets?.length) {
+          const multiPetResult = await this.addPetsAfterHandoff(
+            iypPage,
+            petDetailsPage,
+            quotePage,
+            paymentPage,
+            petNames,
+            scenario.additionalPets,
+          );
+          petNames = multiPetResult.petNames;
+          quotedMonthly = multiPetResult.quotedMonthly;
+        } else if (/\/journey\/step2/i.test(iypPage.url())) {
+          await quotePage.verifyLoaded(petNames);
           quotedMonthly = await quotePage.getMonthlyTotalText();
           await quotePage.proceedToSummary();
         }
 
         if (/\/journey\/step3/i.test(iypPage.url())) {
-          await summaryPage.verifyLoaded();
+          const isolatedUser = withIsolatedUserEmail(user, this.testRunTag);
+
+          if (await paymentPage.isCombinedStepLoaded()) {
+            quotedMonthly = quotedMonthly ?? (await paymentPage.getFrequencyPriceText('monthly'));
+            await this.completeSummaryOwnerDetails(summaryPage, isolatedUser);
+            return;
+          }
+
+          await summaryPage.verifyLoaded(petNames);
           quotedMonthly = quotedMonthly ?? (await summaryPage.getTotalMonthlyPriceText());
-          await summaryPage.verifyAndCompletePrefilledOwnerDetails(
-            withIsolatedUserEmail(user, this.testRunTag),
-          );
+          await this.completeSummaryOwnerDetails(summaryPage, isolatedUser);
           await summaryPage.proceedToPayment();
         }
 
@@ -105,9 +126,63 @@ export class CtmToIypFlow {
       paymentPage,
       directDebitFlow: new DirectDebitFlow(this.brand, paymentPage, this.testRunTag),
       payByBankFlow: new PayByBankFlow(this.brand, paymentPage, this.testRunTag),
-      petNames: scenario.petNames,
+      petNames,
       quotedMonthly,
     };
+  }
+
+  /**
+   * Navigates from the CTM handoff screen (`Edit` -> Step 2 -> `Back` -> Step 1),
+   * confirms Pet 1's cross-breed check if shown, adds `additionalPets`, and advances
+   * through Step 2 back to Step 3.
+   */
+  private async addPetsAfterHandoff(
+    iypPage: Page,
+    petDetailsPage: IypPetDetailsPage,
+    quotePage: IypQuotePage,
+    paymentPage: IypPaymentPage,
+    initialPetNames: string[],
+    additionalPets: PetScenario[],
+  ): Promise<{ petNames: string[]; quotedMonthly: string }> {
+    return await step(
+      `Edit CTM handoff quote to add ${additionalPets.length} additional pet(s)`,
+      async () => {
+        if (/\/journey\/step3/i.test(iypPage.url())) {
+          await paymentPage.isCombinedStepLoaded();
+          await paymentPage.clickEditToQuote();
+        }
+
+        await quotePage.goBackToPetDetails();
+        await petDetailsPage.verifyLoaded();
+        await petDetailsPage.ensureExcludedBreedConfirmed(0);
+
+        const pet1Name = (await petDetailsPage.getPetName(0)) || initialPetNames[0];
+        for (const [offset, pet] of additionalPets.entries()) {
+          const petIndex = 1 + offset;
+          await petDetailsPage.clickAddPet(petIndex);
+          await petDetailsPage.fillPetDetails(pet, petIndex);
+        }
+
+        const allPetNames = [pet1Name, ...additionalPets.map((p) => p.name)];
+        await petDetailsPage.submitAndProceedToQuote();
+        await quotePage.verifyLoaded(allPetNames);
+        const quotedMonthly = await quotePage.getMonthlyTotalText();
+        await quotePage.proceedToSummary(true);
+
+        return { petNames: allPetNames, quotedMonthly };
+      },
+    );
+  }
+
+  private async completeSummaryOwnerDetails(
+    summaryPage: IypSummaryPage,
+    user: UserScenario,
+  ): Promise<void> {
+    if (await summaryPage.hasPrefilledOwnerDetails()) {
+      await summaryPage.verifyAndCompletePrefilledOwnerDetails(user);
+      return;
+    }
+    await summaryPage.fillOwnerDetails(user);
   }
 
   async completeMonthlyDirectDebit(

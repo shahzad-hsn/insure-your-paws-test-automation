@@ -1,13 +1,7 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 import { TIMEOUTS } from '@config/timeouts';
-import {
-  BluePaymentsCardForm,
-  GoCardlessDropin,
-  MentionMeModal,
-  type GoCardlessLaunchResult,
-} from '@components';
+import { GoCardlessDropin, MentionMeModal, type GoCardlessLaunchResult } from '@components';
 import type { AnnualPaymentMethod, PaymentFrequency } from '@typings/domain';
-import type { CardPaymentDetails } from '@typings/testData';
 import { extractPolicyNumbers } from '@utils/stringUtils';
 import type { IPaymentPage } from '../contracts';
 import { QuoteJourneyBasePage } from '../QuoteJourneyBasePage';
@@ -24,12 +18,12 @@ const IYP_PAYMENT_LOCATORS = {
 /** Insure Your Paws UK (v1) Step 4 — Payment & Policy Confirmation. */
 export class IypPaymentPage extends QuoteJourneyBasePage implements IPaymentPage {
   readonly goCardless: GoCardlessDropin;
-  readonly cardForm: BluePaymentsCardForm;
   readonly mentionMe: MentionMeModal;
 
   private readonly pageHeading: Locator;
   private readonly payAnnuallyButton: Locator;
   private readonly payMonthlyButton: Locator;
+  private readonly editButton: Locator;
   private readonly setupDirectDebitButton: Locator;
   private readonly monthlyDateLabel: Locator;
   private readonly paymentScheduleText: Locator;
@@ -44,12 +38,12 @@ export class IypPaymentPage extends QuoteJourneyBasePage implements IPaymentPage
   constructor(page: Page) {
     super(page, IYP_BASE_SELECTORS);
     this.goCardless = new GoCardlessDropin(page, this.getLoaderLocators());
-    this.cardForm = new BluePaymentsCardForm(page);
     this.mentionMe = new MentionMeModal(page);
 
     this.pageHeading = this.heading('Make a payment');
     this.payAnnuallyButton = page.locator(IYP_PAYMENT_LOCATORS.payAnnuallyButton);
     this.payMonthlyButton = page.locator(IYP_PAYMENT_LOCATORS.payMonthlyButton);
+    this.editButton = this.button('Edit', true);
     this.setupDirectDebitButton = this.button('Set Up Direct Debit');
     this.monthlyDateLabel = this.heading(/Monthly payment date/i).or(
       page.getByText(/Monthly payment date/i),
@@ -79,6 +73,22 @@ export class IypPaymentPage extends QuoteJourneyBasePage implements IPaymentPage
 
   private annualMethodButton(method: AnnualPaymentMethod): Locator {
     return this.button(method, true);
+  }
+
+  async isCombinedStepLoaded(): Promise<boolean> {
+    await this.waitForLoadersToSettle({ appearTimeout: TIMEOUTS.loaderAppearShort });
+    return await this.payMonthlyButton
+      .waitFor({ state: 'visible', timeout: TIMEOUTS.ui })
+      .then(() => true)
+      .catch(() => false);
+  }
+
+  /** Clicks the "Edit" button on the combined Step 3 CTM handoff screen to return to Step 2. */
+  async clickEditToQuote(): Promise<void> {
+    await expect(this.editButton).toBeVisible({ timeout: TIMEOUTS.ui });
+    await this.editButton.click();
+    await this.waitForLoadersToSettle({ appearTimeout: TIMEOUTS.loaderAppearShort });
+    await this.verifyActiveStep('Quote', /\/journey\/step2/);
   }
 
   async verifyLoaded(): Promise<void> {
@@ -125,22 +135,6 @@ export class IypPaymentPage extends QuoteJourneyBasePage implements IPaymentPage
   async selectAnnualMethod(method: AnnualPaymentMethod): Promise<void> {
     const methodBtn = this.annualMethodButton(method);
     await expect(methodBtn).toBeVisible();
-
-    if (method === 'Card') {
-      await this.runWithApiAndLoader(
-        async () => {
-          await methodBtn.click();
-        },
-        {
-          urlPattern: /\/card\/payment\/initialize/i,
-          method: 'POST',
-          appearTimeout: TIMEOUTS.loaderAppearMedium,
-        },
-      );
-      await this.cardForm.verifyVisible();
-      return;
-    }
-
     await methodBtn.click();
 
     if (method === 'Direct Debit') {
@@ -151,17 +145,6 @@ export class IypPaymentPage extends QuoteJourneyBasePage implements IPaymentPage
       await expect(this.payByBankPayNowButton).toBeVisible();
       await expect(this.payByBankPayNowButton).toBeEnabled();
     }
-  }
-
-  async fillAndSubmitCardPayment(card: CardPaymentDetails): Promise<string> {
-    const expiry = await this.cardForm.fillDetails(card);
-    await this.cardForm.submit(async () => {
-      await this.waitForLoadersToSettle({
-        appearTimeout: TIMEOUTS.loaderAppearLong,
-        timeout: TIMEOUTS.loader,
-      });
-    });
-    return expiry;
   }
 
   async launchDirectDebitDropin(frequency: PaymentFrequency): Promise<GoCardlessLaunchResult> {
@@ -190,20 +173,7 @@ export class IypPaymentPage extends QuoteJourneyBasePage implements IPaymentPage
   }
 
   async verifyPolicyIssuedSuccess(expectedPetCount = 1): Promise<string[]> {
-    const outcome = await this.waitForAnyVisible<'success' | 'cardError'>(
-      [
-        { key: 'success', locator: this.successHeading },
-        { key: 'cardError', locator: this.cardForm.errorBanner },
-      ],
-      TIMEOUTS.dropinReady,
-    );
-
-    if (outcome === 'cardError') {
-      const errorText = ((await this.cardForm.errorBanner.textContent()) ?? '').trim();
-      throw new Error(
-        `Card payment failed on Step 4 with BluePayments error: ${errorText || '(empty error banner)'}`,
-      );
-    }
+    await expect(this.successHeading).toBeVisible({ timeout: TIMEOUTS.dropinReady });
 
     await this.mentionMe.dismissIfShown();
     await this.waitForLoadersToSettle({ appearTimeout: TIMEOUTS.loaderAppearBrief });

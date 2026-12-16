@@ -1,10 +1,23 @@
 {
   "singlePet": {
     "riskScenarioName": "petCrossBreedDogLifetime",
-    "petNames": ["Buddy"]
+    "petNames": ["PettyDog Crossbreed"]
   },
   "multiPets": {
-    "riskScenarioName": "petPedigreeDogMaxBenefit",
-    "petNames": ["Charlie", "Luna"]
+    "riskScenarioName": "petCrossBreedDogLifetime",
+    "petNames": ["PettyDog Crossbreed", "Luna"],
+    "additionalPets": [
+      {
+        "name": "Luna",
+        "type": "cat",
+        "breedType": "moggie",
+        "gender": "female",
+        "amount": "500",
+        "neutered": true,
+        "postcode": "SW1A 1AA",
+        "ageYears": 4,
+        "policyStart": "today"
+      }
+    ]
   }
 }

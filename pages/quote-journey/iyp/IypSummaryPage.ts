@@ -110,6 +110,15 @@ export class IypSummaryPage extends QuoteJourneyBasePage implements ISummaryPage
     await this.confirmMarketingAndDeclarations(user.marketing);
   }
 
+  /** Returns true if CTM or prior steps pre-populated any policyholder identity field. */
+  async hasPrefilledOwnerDetails(): Promise<boolean> {
+    await expect(this.firstNameInput).toBeVisible({ timeout: TIMEOUTS.ui });
+    const first = (await this.firstNameInput.inputValue()).trim();
+    const last = (await this.lastNameInput.inputValue()).trim();
+    const email = (await this.emailInput.inputValue()).trim();
+    return Boolean(first || last || email);
+  }
+
   /**
    * Used after Compare the Market (CTM) handoff: verifies CTM pre-populated customer
    * identity data, fills only genuinely omitted fields, and asserts all required fields are set.
@@ -123,16 +132,24 @@ export class IypSummaryPage extends QuoteJourneyBasePage implements ISummaryPage
     const prefilledFirstName = (await this.firstNameInput.inputValue()).trim();
     const prefilledLastName = (await this.lastNameInput.inputValue()).trim();
     const prefilledEmail = (await this.emailInput.inputValue()).trim();
+    const prefilledMobile = (await this.mobileInput.inputValue()).trim();
 
     expect(
       Boolean(prefilledFirstName || prefilledLastName || prefilledEmail),
       'Expected Compare the Market handoff to pre-populate customer identity fields on Step 3.',
     ).toBe(true);
 
-    if (!prefilledFirstName) await this.firstNameInput.fill(user.firstName);
-    if (!prefilledLastName) await this.lastNameInput.fill(user.lastName);
-    if (!(await this.mobileInput.inputValue()).trim()) await this.mobileInput.fill(user.mobile);
-    if (!prefilledEmail) await this.emailInput.fill(user.email);
+    if (this.isMissingOrPlaceholder(prefilledFirstName))
+      await this.firstNameInput.fill(user.firstName);
+    if (this.isMissingOrPlaceholder(prefilledLastName))
+      await this.lastNameInput.fill(user.lastName);
+    if (
+      this.isMissingOrPlaceholder(prefilledMobile) ||
+      prefilledMobile.replace(/\D/g, '').length < 7
+    ) {
+      await this.mobileInput.fill(user.mobile);
+    }
+    if (this.isMissingOrPlaceholder(prefilledEmail)) await this.emailInput.fill(user.email);
 
     await expect(this.dobField(0)).toBeVisible();
     if (!(await this.dobField(0).inputValue()).trim()) await this.dobField(0).fill(user.dob.day);
@@ -145,6 +162,11 @@ export class IypSummaryPage extends QuoteJourneyBasePage implements ISummaryPage
     await expect(this.emailInput).not.toHaveValue('');
 
     await this.confirmMarketingAndDeclarations(user.marketing);
+  }
+
+  private isMissingOrPlaceholder(value: string): boolean {
+    const trimmed = value.trim();
+    return !trimmed || /^not provided$/i.test(trimmed);
   }
 
   private async confirmMarketingAndDeclarations(marketing?: boolean): Promise<void> {
