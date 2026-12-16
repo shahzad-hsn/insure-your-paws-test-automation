@@ -52,6 +52,8 @@ End-to-end Playwright + TypeScript Page Object Model (POM) automation framework 
 │   ├── iyp-ctm/                    # direct-debit.spec.ts, pay-by-bank.spec.ts
 │   ├── pet-direct/                 # direct-debit.spec.ts
 │   └── supervalu/                  # direct-debit.spec.ts
+├── jenkins/
+│   └── Jenkinsfile                 # Full 20-policy CI pipeline (Policy Dashboard, Allure, Playwright, JUnit)
 ├── types/                          # Strict TypeScript data & shared domain types (testData.ts, domain.ts)
 └── utils/                          # waits.ts, dates.ts, stringUtils.ts, reporting.ts, cleanConsoleReporter.ts, policyManifest.ts, testDataFactory.ts
 ```
@@ -76,21 +78,21 @@ CTM_HTTP_PASSWORD=your_ctm_uat_password
 
 ## Running Tests
 
-| Command                   | Description                                                                                                                                                |
-| ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `npm run test:active`     | Run all 4 configured brand projects (`iyp-direct`, `iyp-ctm`, `pet-direct`, `supervalu`)                                                                   |
-| `npm run test:all`        | Run all 4 projects (20 policies total)                                                                                                                     |
-| `npm run test:smoke`      | Fast cross-brand `@smoke` subset across all 4 brands (`iyp-direct`, `iyp-ctm`, `pet-direct`, `supervalu`) _(parameterized in `jenkins/Jenkinsfile-Smoke`)_ |
-| `npm run test:iyp`        | **PET-2526** — Insure Your Paws Direct UK (6 tests)                                                                                                        |
-| `npm run test:pet-direct` | **PET-2527** — Pet Direct Ireland (4 tests — requires VPN)                                                                                                 |
-| `npm run test:supervalu`  | **PET-2528** — SuperValu Affiliate Ireland (4 tests)                                                                                                       |
-| `npm run test:ctm`        | **PET-2529** — IYP via Compare the Market UK (6 tests)                                                                                                     |
-| `npm run typecheck`       | Strict TypeScript check (`tsc --noEmit`)                                                                                                                   |
-| `npm run lint`            | ESLint + `eslint-plugin-playwright` POM guardrails                                                                                                         |
-| `npm run format:check`    | Prettier formatting check (`npm run format` to auto-format)                                                                                                |
-| `npm run test:allure`     | Clean, run all 4 brand projects, and generate Allure report                                                                                                |
-| `npm run allure:open`     | Open generated Allure report                                                                                                                               |
-| `npm run report`          | Open Playwright HTML report                                                                                                                                |
+| Command                   | Description                                                                                               |
+| ------------------------- | --------------------------------------------------------------------------------------------------------- |
+| `npm run test:active`     | Run all 4 configured brand projects (`iyp-direct`, `iyp-ctm`, `pet-direct`, `supervalu`)                  |
+| `npm run test:all`        | Run all 4 projects (20 policies total)                                                                    |
+| `npm run test:smoke`      | Fast cross-brand `@smoke` subset across all 4 brands (`iyp-direct`, `iyp-ctm`, `pet-direct`, `supervalu`) |
+| `npm run test:iyp`        | **PET-2526** — Insure Your Paws Direct UK (6 tests)                                                       |
+| `npm run test:pet-direct` | **PET-2527** — Pet Direct Ireland (4 tests — requires VPN)                                                |
+| `npm run test:supervalu`  | **PET-2528** — SuperValu Affiliate Ireland (4 tests)                                                      |
+| `npm run test:ctm`        | **PET-2529** — IYP via Compare the Market UK (6 tests)                                                    |
+| `npm run typecheck`       | Strict TypeScript check (`tsc --noEmit`)                                                                  |
+| `npm run lint`            | ESLint + `eslint-plugin-playwright` POM guardrails                                                        |
+| `npm run format:check`    | Prettier formatting check (`npm run format` to auto-format)                                               |
+| `npm run test:allure`     | Clean, run all 4 brand projects, and generate Allure report                                               |
+| `npm run allure:open`     | Open generated Allure report                                                                              |
+| `npm run report`          | Open Playwright HTML report                                                                               |
 
 Recommended runtime: **Node.js 22 LTS** (see `.nvmrc`). Useful env overrides:
 
@@ -112,4 +114,4 @@ $env:PW_TIMEOUT_SCALE=1.5; npm run test:iyp
 ## Reporting & Policy Audit Trail
 
 - **Allure Report:** Automatically labels every test by Jira story (`tms`), brand, currency, feature, and story via `fixtures/base.fixtures.ts` — spec files contain zero Allure imports.
-- **Policy Manifest & Jira Summary:** `config/globalSetup.ts` resets `reports/policy/policy-manifest.jsonl` at run start, every completed checkout appends a structured receipt outside Playwright's managed `test-results/`, and `config/globalTeardown.ts` prints an informational reconciliation summary table + writes `reports/policy/policy-summary.md` comparing created policies against each project's total test count.
+- **Policy Manifest & Dashboard:** `config/globalSetup.ts` resets `reports/policy/policy-manifest.jsonl` at run start, every completed checkout appends a structured receipt outside Playwright's managed `test-results/`, and `config/globalTeardown.ts` prints a reconciliation summary table + writes `reports/policy/policy-summary.md` and `reports/policy/index.html` (published in `jenkins/Jenkinsfile` as the **Policy Dashboard** tab).

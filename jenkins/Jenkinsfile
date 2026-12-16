@@ -1,31 +1,32 @@
 /*
  * ============================================================================
- *  Jenkinsfile-Smoke
+ *  Jenkinsfile
  *  ----------------------------------------------------------------------------
- *  Cover-More Blue Pet Insurance — Playwright Multi-Brand Pipeline
- *  (IYP Direct, IYP via CTM, Pet Direct IE, SuperValu IE; build with parameters).
+ *  Cover-More Blue Pet Insurance — Full 20-Policy Playwright E2E Pipeline
+ *  (PET-2526 IYP Direct, PET-2529 IYP via CTM, PET-2527 Pet Direct IE,
+ *   PET-2528 SuperValu IE). Defaults to running all 20 tests and publishing
+ *  JUnit trends, Policy Dashboard, Allure Report, and Playwright HTML Report.
  *
  *  Build with Parameters:
- *    1. BRANDS          — all / active-without-ctm / iyp-direct / iyp-ctm / pet-direct / supervalu
- *    2. SUITE           — @smoke (4 smoke tests) / all (full 20-policy suite)
- *    3. ENVIRONMENT     — staging / uat (applies to IYP Direct)
+ *    1. BRANDS          — all (default: all 4 brands) / without-ctm / single brand
+ *    2. SUITE           — all (default: all 20 cases) / @smoke (4 smoke tests)
+ *    3. ENVIRONMENT     — staging (default) / uat (applies to IYP Direct)
  *    4. WORKERS         — Playwright workers (default 2)
  *    5. EMAIL_RECIPIENT — optional; notified on failure/unstable (Email Extension)
  *
- *  Jenkins prerequisites (same server as insure-your-paws-api):
- *    - NodeJS tool named 'NodeJS'
- *    - Credential 'iyp-basic-auth' — Username/Password for Apache HTTP Basic on
- *      IYP staging/uat (same values as local .env HTTP_USERNAME / HTTP_PASSWORD).
- *      Must be credential kind "Username with password", not Secret text.
- *    - (Optional, required for iyp-ctm) Credential 'ctm-basic-auth' — Username/Password
- *      for Compare the Market UAT (CTM_HTTP_USERNAME / CTM_HTTP_PASSWORD).
- *    - HTML Publisher plugin
- *    - (Recommended) Allure Jenkins Plugin — also publishes generated allure-report via HTML
+ *  Jenkins prerequisites:
+ *    - NodeJS tool named 'NodeJS' (Node 20+)
+ *    - Credential 'iyp-basic-auth' (Username with password) for IYP staging/uat
+ *    - Credential 'ctm-basic-auth' (Username with password) for CTM UAT (PET-2529)
+ *    - Note: Pet Direct IE (PET-2527) requires corporate/IE VPN access on the agent,
+ *      and IYP CTM (PET-2529) requires CTM UAT WAF allowlist / VPN access.
+ *    - HTML Publisher plugin (Policy Dashboard, Allure Report, Playwright HTML Report)
+ *    - (Recommended) Allure Jenkins Plugin — trends + native sidebar widget
  *    - (Optional) Email Extension plugin for EMAIL_RECIPIENT
  *
  *  Job setup:
- *    New Item → Pipeline → Pipeline script from SCM → Script Path:
- *      jenkins/Jenkinsfile-Smoke
+ *    New Item -> Pipeline -> Pipeline script from SCM -> Script Path:
+ *      jenkins/Jenkinsfile
  * ============================================================================
  */
 
@@ -42,24 +43,24 @@ pipeline {
     parameters {
         choice(
             name: 'BRANDS',
-            choices: ['all', 'active-without-ctm', 'iyp-direct', 'iyp-ctm', 'pet-direct', 'supervalu'],
+            choices: ['all', 'without-ctm', 'iyp-direct', 'iyp-ctm', 'pet-direct', 'supervalu'],
             description: '''Brand projects to run:
-all                — all 4 brands (iyp-direct, iyp-ctm, pet-direct, supervalu)
-active-without-ctm — iyp-direct, pet-direct, supervalu (skip CTM if VPN/UAT auth unavailable)'''
+all         — all 4 brands (IYP Direct, IYP CTM, Pet Direct IE, SuperValu IE) [default]
+without-ctm — IYP Direct, Pet Direct IE, SuperValu IE (14 cases)'''
         )
         choice(
             name: 'SUITE',
-            choices: ['@smoke', 'all'],
+            choices: ['all', '@smoke'],
             description: '''Test slice:
-@smoke — smoke checks across selected brands
-all    — full E2E policy suite across selected brands'''
+all    — all 20 E2E policy cases across selected brands [default]
+@smoke — smoke checks across selected brands'''
         )
         choice(
             name: 'ENVIRONMENT',
             choices: ['staging', 'uat'],
             description: '''Target site for IYP Direct.
-staging — https://staging.insureyourpaws.co.uk/ (default; matches local suite)
-uat     — https://uat.insureyourpaws.co.uk/ (UI may differ from staging journey)'''
+staging — https://staging.insureyourpaws.co.uk/ (default)
+uat     — https://uat.insureyourpaws.co.uk/'''
         )
         choice(
             name: 'WORKERS',
@@ -97,20 +98,19 @@ uat     — https://uat.insureyourpaws.co.uk/ (UI may differ from staging journe
                         : 'https://staging.insureyourpaws.co.uk/'
 
                     def projectMap = [
-                        'all'               : '--project=iyp-direct --project=iyp-ctm --project=pet-direct --project=supervalu',
-                        'active-without-ctm': '--project=iyp-direct --project=pet-direct --project=supervalu',
-                        'iyp-direct'        : '--project=iyp-direct',
-                        'iyp-ctm'           : '--project=iyp-ctm',
-                        'pet-direct'        : '--project=pet-direct',
-                        'supervalu'         : '--project=supervalu',
+                        'all'         : '--project=iyp-direct --project=iyp-ctm --project=pet-direct --project=supervalu',
+                        'without-ctm' : '--project=iyp-direct --project=pet-direct --project=supervalu',
+                        'iyp-direct'  : '--project=iyp-direct',
+                        'iyp-ctm'     : '--project=iyp-ctm',
+                        'pet-direct'  : '--project=pet-direct',
+                        'supervalu'   : '--project=supervalu',
                     ]
-                    env.PW_PROJECT_ARGS = projectMap[params.BRANDS] ?: '--project=iyp-direct'
+                    env.PW_PROJECT_ARGS = projectMap[params.BRANDS] ?: '--project=iyp-direct --project=iyp-ctm --project=pet-direct --project=supervalu'
                     env.PW_GREP_ARGS = params.SUITE == '@smoke' ? '--grep @smoke' : ''
-                    env.INCLUDES_IYP = (params.BRANDS in ['all', 'active-without-ctm', 'iyp-direct']) ? 'true' : 'false'
-                    env.INCLUDES_CTM = (params.BRANDS in ['all', 'iyp-ctm']) ? 'true' : 'false'
+                    env.INCLUDES_IYP = (params.BRANDS in ['all', 'without-ctm', 'iyp-direct']) ? 'true' : 'false'
 
                     echo '=========================================='
-                    echo '  Pet Insurance E2E — Playwright'
+                    echo '  Pet Insurance E2E — Playwright (20 Policies)'
                     echo '=========================================='
                     echo "Brands      : ${params.BRANDS} (${env.PW_PROJECT_ARGS})"
                     echo "Suite       : ${params.SUITE}"
@@ -152,8 +152,7 @@ uat     — https://uat.insureyourpaws.co.uk/ (UI may differ from staging journe
             steps {
                 script {
                     // Do NOT use --with-deps on Jenkins: it invokes sudo and fails
-                    // when the agent has no passwordless sudo. OS libs should already
-                    // be on the node (or install once as root outside the job).
+                    // when the agent has no passwordless sudo. OS libs should already be on the node.
                     if (isUnix()) {
                         sh 'npx playwright install chromium'
                     } else {
@@ -192,20 +191,15 @@ uat     — https://uat.insureyourpaws.co.uk/ (UI may differ from staging journe
                 expression { return env.INCLUDES_IYP == 'true' }
             }
             steps {
-                // Fail fast if Jenkins credential is wrong for Apache on staging/uat.
-                withCredentials([usernamePassword(
-                    credentialsId: 'iyp-basic-auth',
-                    usernameVariable: 'HTTP_USERNAME',
-                    passwordVariable: 'HTTP_PASSWORD'
-                )]) {
-                    script {
+                script {
+                    withOptionalCreds('iyp-basic-auth', 'HTTP_USERNAME', 'HTTP_PASSWORD') {
+                        if (!env.HTTP_USERNAME) {
+                            echo "No 'iyp-basic-auth' credential bound — skipping Apache Basic Auth preflight probe."
+                            return
+                        }
                         if (isUnix()) {
                             sh """#!/bin/bash
                                 set -euo pipefail
-                                if [ -z "\${HTTP_USERNAME}" ] || [ -z "\${HTTP_PASSWORD}" ]; then
-                                  echo "ERROR: iyp-basic-auth username/password is empty."
-                                  exit 1
-                                fi
                                 code=\$(curl -s -o /dev/null -w '%{http_code}' \\
                                   -u "\${HTTP_USERNAME}:\${HTTP_PASSWORD}" \\
                                   "${env.BASE_URL}")
@@ -214,19 +208,15 @@ uat     — https://uat.insureyourpaws.co.uk/ (UI may differ from staging journe
                                   200|301|302|303|307|308) echo "Basic auth OK" ;;
                                   401|403)
                                     echo "ERROR: Apache rejected iyp-basic-auth for ${env.BASE_URL}"
-                                    echo "Update Jenkins credential 'iyp-basic-auth' to the same"
-                                    echo "HTTP_USERNAME / HTTP_PASSWORD used in local .env for staging."
                                     exit 1
                                     ;;
                                   *)
-                                    echo "WARN: unexpected status \${code}; continuing (site may still load)"
+                                    echo "WARN: unexpected status \${code}; continuing"
                                     ;;
                                 esac
                             """
                         } else {
                             bat """
-                                if "%HTTP_USERNAME%"=="" exit /b 1
-                                if "%HTTP_PASSWORD%"=="" exit /b 1
                                 for /f %%S in ('curl -s -o NUL -w "%%{http_code}" -u "%HTTP_USERNAME%:%HTTP_PASSWORD%" "${env.BASE_URL}"') do set HTTP_CODE=%%S
                                 echo Auth probe HTTP status: %HTTP_CODE%
                                 if "%HTTP_CODE%"=="401" (
@@ -244,7 +234,7 @@ uat     — https://uat.insureyourpaws.co.uk/ (UI may differ from staging journe
             }
         }
 
-        stage('Run Playwright Tests') {
+        stage('Run Playwright E2E Suite') {
             steps {
                 script {
                     withOptionalCreds('iyp-basic-auth', 'HTTP_USERNAME', 'HTTP_PASSWORD') {
@@ -257,14 +247,14 @@ uat     — https://uat.insureyourpaws.co.uk/ (UI may differ from staging journe
                                         set -o pipefail
                                         export CI=true
                                         export BASE_URL='${env.BASE_URL}'
-                                        ${pwCmd} 2>&1 | tee smoke-test-output.log
+                                        ${pwCmd} 2>&1 | tee test-run-output.log
                                     """
                                 } else {
                                     bat """
                                         set CI=true
                                         set BASE_URL=${env.BASE_URL}
-                                        ${pwCmd} > smoke-test-output.log 2>&1
-                                        type smoke-test-output.log
+                                        ${pwCmd} > test-run-output.log 2>&1
+                                        type test-run-output.log
                                         exit /b %ERRORLEVEL%
                                     """
                                 }
@@ -307,8 +297,7 @@ uat     — https://uat.insureyourpaws.co.uk/ (UI may differ from staging journe
         stage('Publish Reports') {
             steps {
                 script {
-                    // Relax CSP so Allure / Playwright HTML assets render in Jenkins
-                    // (same approach as api-automation-jest Jenkinsfile-UAT).
+                    // Relax CSP so Allure / Playwright HTML assets render cleanly in Jenkins
                     try {
                         System.setProperty(
                             'hudson.model.DirectoryBrowserSupport.CSP',
@@ -323,7 +312,7 @@ uat     — https://uat.insureyourpaws.co.uk/ (UI may differ from staging journe
                     archiveArtifacts artifacts: 'allure-report/**/*', allowEmptyArchive: true, fingerprint: true
                     archiveArtifacts artifacts: 'reports/**/*', allowEmptyArchive: true, fingerprint: true
                     archiveArtifacts artifacts: 'test-results/**/*', allowEmptyArchive: true, fingerprint: true
-                    archiveArtifacts artifacts: 'smoke-test-output.log', allowEmptyArchive: true
+                    archiveArtifacts artifacts: 'test-run-output.log', allowEmptyArchive: true
 
                     if (fileExists('test-results/junit.xml')) {
                         junit allowEmptyResults: true, testResults: 'test-results/junit.xml'
@@ -333,10 +322,10 @@ uat     — https://uat.insureyourpaws.co.uk/ (UI may differ from staging journe
                         allowMissing         : true,
                         alwaysLinkToLastBuild: true,
                         keepAll              : true,
-                        reportDir            : 'playwright-report',
+                        reportDir            : 'reports/policy',
                         reportFiles          : 'index.html',
-                        reportName           : 'Playwright HTML Report',
-                        reportTitles         : 'IYP UI Smoke — Playwright'
+                        reportName           : 'Policy Dashboard',
+                        reportTitles         : 'PET-2525 — Policy Reconciliation Dashboard'
                     ])
 
                     publishHTML([
@@ -346,7 +335,17 @@ uat     — https://uat.insureyourpaws.co.uk/ (UI may differ from staging journe
                         reportDir            : 'allure-report',
                         reportFiles          : 'index.html',
                         reportName           : 'Allure Report',
-                        reportTitles         : 'IYP UI Smoke — Allure'
+                        reportTitles         : 'PET-2525 E2E — Allure'
+                    ])
+
+                    publishHTML([
+                        allowMissing         : true,
+                        alwaysLinkToLastBuild: true,
+                        keepAll              : true,
+                        reportDir            : 'playwright-report',
+                        reportFiles          : 'index.html',
+                        reportName           : 'Playwright HTML Report',
+                        reportTitles         : 'PET-2525 E2E — Playwright'
                     ])
 
                     // Allure Jenkins Plugin (if installed) — trends + native UI
@@ -371,24 +370,25 @@ uat     — https://uat.insureyourpaws.co.uk/ (UI may differ from staging journe
                 echo '=========================================='
                 echo '  Pet Insurance E2E — Completed'
                 echo '=========================================='
-                echo "Result      : ${currentBuild.result ?: 'SUCCESS'}"
-                echo "Duration    : ${currentBuild.durationString}"
-                echo "Brands      : ${params.BRANDS}"
-                echo "Suite       : ${params.SUITE}"
-                echo "Environment : ${params.ENVIRONMENT}"
-                echo "Base URL    : ${env.BASE_URL}"
+                echo "Result           : ${currentBuild.result ?: 'SUCCESS'}"
+                echo "Duration         : ${currentBuild.durationString}"
+                echo "Brands           : ${params.BRANDS}"
+                echo "Suite            : ${params.SUITE}"
+                echo "Environment      : ${params.ENVIRONMENT}"
+                echo "Base URL         : ${env.BASE_URL}"
                 echo '=========================================='
-                echo "Playwright  : ${env.BUILD_URL}Playwright_20HTML_20Report/"
-                echo "Allure HTML : ${env.BUILD_URL}Allure_20Report/"
-                echo "Console     : ${env.BUILD_URL}console"
+                echo "Policy Dashboard : ${env.BUILD_URL}Policy_20Dashboard/"
+                echo "Allure HTML      : ${env.BUILD_URL}Allure_20Report/"
+                echo "Playwright HTML  : ${env.BUILD_URL}Playwright_20HTML_20Report/"
+                echo "Console          : ${env.BUILD_URL}console"
                 echo '=========================================='
 
-                notifySmokeEmail()
+                notifyBuildEmail()
             }
         }
-        success  { echo 'Playwright suite passed.' }
-        unstable { echo 'Playwright suite unstable — check Allure / Playwright report tabs.' }
-        failure  { echo 'Playwright suite failed — check Allure / Playwright report tabs.' }
+        success  { echo 'E2E suite passed.' }
+        unstable { echo 'E2E suite unstable — check Policy Dashboard / Allure / Playwright tabs.' }
+        failure  { echo 'E2E suite failed — check Allure / Playwright report tabs.' }
         cleanup {
             catchError(buildResult: null, stageResult: null) {
                 cleanWs(deleteDirs: true, patterns: [[pattern: 'node_modules', type: 'INCLUDE']])
@@ -407,12 +407,12 @@ def withOptionalCreds(String credId, String userVar, String passVar, Closure bod
             body()
         }
     } catch (Exception e) {
-        echo "Credential '${credId}' not bound (${e.message}); continuing without overriding ${userVar}/${passVar}."
+        echo "Credential '${credId}' not bound (${e.message}); continuing without ${userVar}/${passVar}."
         body()
     }
 }
 
-def notifySmokeEmail() {
+def notifyBuildEmail() {
     def recipients = (params.EMAIL_RECIPIENT ?: '').trim()
     if (!recipients) {
         echo 'EMAIL_RECIPIENT empty — skipping email notification.'
@@ -425,8 +425,8 @@ def notifySmokeEmail() {
         return
     }
 
-    def subject = "[Pet Insurance UI ${params.SUITE}] ${status} — ${params.BRANDS} (${params.ENVIRONMENT}) — #${env.BUILD_NUMBER}"
-    def body = """Pet Insurance Playwright run finished: ${status}
+    def subject = "[Pet Insurance E2E] ${status} — ${params.BRANDS}/${params.SUITE} (${params.ENVIRONMENT}) — #${env.BUILD_NUMBER}"
+    def body = """Cover-More Pet Insurance E2E run finished: ${status}
 
 Brands      : ${params.BRANDS}
 Suite       : ${params.SUITE}
@@ -436,9 +436,10 @@ Build       : ${env.BUILD_URL}
 Duration    : ${currentBuild.durationString}
 
 Reports:
-- Playwright HTML : ${env.BUILD_URL}Playwright_20HTML_20Report/
-- Allure Report   : ${env.BUILD_URL}Allure_20Report/
-- Console         : ${env.BUILD_URL}console
+- Policy Dashboard : ${env.BUILD_URL}Policy_20Dashboard/
+- Allure Report    : ${env.BUILD_URL}Allure_20Report/
+- Playwright HTML  : ${env.BUILD_URL}Playwright_20HTML_20Report/
+- Console          : ${env.BUILD_URL}console
 """
 
     try {
