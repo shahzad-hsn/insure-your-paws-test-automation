@@ -135,7 +135,12 @@ export class CtmResultsPage extends CtmBasePage {
       return;
     }
 
-    await checkAnswersLink.click();
+    const href = await checkAnswersLink.getAttribute('href').catch(() => null);
+    if (href) {
+      await this.page.goto(href, { waitUntil: 'domcontentloaded' });
+    } else {
+      await checkAnswersLink.click();
+    }
     await this.page.waitForURL(/summary/i, { timeout: TIMEOUTS.navigation });
     await this.assertNotBlockedByWaf('requote summary load');
 

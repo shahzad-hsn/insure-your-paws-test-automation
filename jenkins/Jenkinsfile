@@ -156,7 +156,16 @@ uat     — https://uat.insureyourpaws.co.uk/'''
                     if (isUnix()) {
                         sh 'npx playwright install chromium'
                     } else {
-                        bat 'npx playwright install chromium'
+                        def hasChrome = bat(
+                            returnStatus: true,
+                            script: '@if exist "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe" (exit /b 0) else if exist "C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe" (exit /b 0) else (exit /b 1)'
+                        ) == 0
+                        if (hasChrome) {
+                            env.PW_USE_SYSTEM_CHROME = 'true'
+                            echo 'Detected local Google Chrome — setting PW_USE_SYSTEM_CHROME=true and skipping Playwright Chromium download.'
+                        } else {
+                            bat 'npx playwright install chromium'
+                        }
                     }
                 }
             }
