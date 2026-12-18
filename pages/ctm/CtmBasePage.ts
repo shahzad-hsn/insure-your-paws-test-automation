@@ -13,11 +13,19 @@ const CTM_BASE_LOCATORS = {
 export abstract class CtmBasePage extends BasePage {
   private readonly ctmAcceptCookiesButton: Locator;
   private readonly wafBlockedHeading: Locator;
+  private readonly quotesProgressDialog: Locator;
+  private readonly quotesProgressBar: Locator;
 
   constructor(page: Page) {
     super(page);
     this.ctmAcceptCookiesButton = page.locator(CTM_BASE_LOCATORS.acceptCookiesButton);
     this.wafBlockedHeading = this.heading(/Sorry, you have been blocked/i);
+    this.quotesProgressDialog = page.getByRole('dialog', { name: /Getting your quotes now/i });
+    this.quotesProgressBar = page.getByRole('progressbar', { name: /Getting your quotes now/i });
+  }
+
+  protected override getLoaderLocators(): Locator[] {
+    return [...super.getLoaderLocators(), this.quotesProgressDialog, this.quotesProgressBar];
   }
 
   /** Dismisses Compare the Market's cookie consent banner if shown within `TIMEOUTS.shortUi`. */

@@ -72,6 +72,8 @@ function createBrandProject(
       locale: brand.locale,
       ...(isCtm
         ? {
+            // CTM UAT Cloudflare WAF blocks HeadlessChrome; run headed Chrome on desktop Windows CI.
+            ...(useSystemChrome ? { headless: false } : {}),
             timezoneId: 'Europe/London',
             permissions: ['geolocation'],
           }
@@ -165,10 +167,10 @@ export default defineConfig<BrandProjectOptions>({
     actionTimeout: TIMEOUTS.action,
     navigationTimeout: TIMEOUTS.navigation,
     // Playwright 1.57 trace zip finalization can stall teardown on Windows;
-    // opt in via PW_TRACE=1. Video defaults off locally to avoid encoding overhead on passing runs.
+    // opt in via PW_TRACE=1. System-Chrome Windows CI skips ffmpeg video unless PW_VIDEO=1.
     trace: process.env.PW_TRACE ? 'retain-on-failure' : 'off',
     screenshot: { mode: 'only-on-failure', fullPage: false },
-    video: isCI || process.env.PW_VIDEO ? 'retain-on-failure' : 'off',
+    video: (isCI && !useSystemChrome) || process.env.PW_VIDEO === '1' ? 'retain-on-failure' : 'off',
   },
   projects: [
     createBrandProject('iyp-direct', {
