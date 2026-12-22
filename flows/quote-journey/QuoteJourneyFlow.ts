@@ -133,11 +133,14 @@ export class QuoteJourneyFlow {
     return finalMonthlyTotal;
   }
 
-  /** Fills policyholder details on Step 3 (with per-test isolated email) and advances to Step 4. */
-  async completeSummaryToPayment(user: UserScenario): Promise<void> {
-    const isolatedUser = withIsolatedUserEmail(user, this.testRunTag);
-    await step(`Fill owner details (${isolatedUser.email}) and proceed to Payment`, async () => {
-      await this.summaryPage.fillOwnerDetails(isolatedUser);
+  /** Fills policyholder details on Step 3 (with per-test isolated email unless `preserveEmail` is set) and advances to Step 4. */
+  async completeSummaryToPayment(
+    user: UserScenario,
+    options: { preserveEmail?: boolean } = {},
+  ): Promise<void> {
+    const owner = options.preserveEmail ? user : withIsolatedUserEmail(user, this.testRunTag);
+    await step(`Fill owner details (${owner.email}) and proceed to Payment`, async () => {
+      await this.summaryPage.fillOwnerDetails(owner);
       await this.summaryPage.proceedToPayment();
       await this.paymentPage.verifyLoaded();
     });
@@ -148,10 +151,11 @@ export class QuoteJourneyFlow {
     petsInput: PetScenario | PetScenario[],
     user: UserScenario,
     quotesInput?: QuoteScenario | QuoteScenario[],
+    options: { preserveEmail?: boolean } = {},
   ): Promise<JourneyContext> {
     const petNames = await this.completePetDetailsToQuote(petsInput);
     const quotedMonthly = await this.proceedThroughQuoteToSummary(petNames, quotesInput);
-    await this.completeSummaryToPayment(user);
+    await this.completeSummaryToPayment(user, options);
     return { quotedMonthly, petNames };
   }
 }

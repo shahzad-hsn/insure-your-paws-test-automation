@@ -12,12 +12,14 @@ export const IYP_BASE_SELECTORS: QuoteJourneyBaseSelectors = {
 const IYP_HOME_LOCATORS = {
   startQuoteCta: '[data-id="get_quote1_lnk"]',
   fallbackQuoteCta: 'a[href*="/journey"]',
+  loginLink: 'a[data-id="log_in_lnk"]',
 } as const;
 
 /** Insure Your Paws UK (`staging.insureyourpaws.co.uk`) marketing homepage. */
 export class IypHomePage extends QuoteJourneyBasePage implements IHomePage {
   private readonly startQuoteCta: Locator;
   private readonly fallbackQuoteCta: Locator;
+  private readonly loginLink: Locator;
   private readonly petDetailsHeading: Locator;
   private readonly errorAlert: Locator;
 
@@ -31,6 +33,7 @@ export class IypHomePage extends QuoteJourneyBasePage implements IHomePage {
       .locator(IYP_HOME_LOCATORS.fallbackQuoteCta)
       .filter({ visible: true })
       .first();
+    this.loginLink = page.locator(IYP_HOME_LOCATORS.loginLink).filter({ visible: true }).first();
     this.petDetailsHeading = this.heading('Tell us about your pet');
     this.errorAlert = page.getByRole('alert').filter({ hasText: /Something went wrong/i });
   }
@@ -64,5 +67,12 @@ export class IypHomePage extends QuoteJourneyBasePage implements IHomePage {
         `IYP quote journey failed to load on ${this.page.url()} ("Something went wrong."). Check backend connectivity.`,
       );
     }
+  }
+
+  /** Clicks the header "Log in" link (`a[data-id="log_in_lnk"]`) to open the Customer Portal login page. */
+  async clickLogin(): Promise<void> {
+    await expect(this.loginLink).toBeVisible();
+    await this.loginLink.click({ timeout: TIMEOUTS.navigation });
+    await expect(this.page).toHaveURL(/\/YourPolicy\/?$/i, { timeout: TIMEOUTS.navigation });
   }
 }

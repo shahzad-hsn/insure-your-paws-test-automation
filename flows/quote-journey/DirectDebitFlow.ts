@@ -26,7 +26,7 @@ export class DirectDebitFlow {
   async completeAndVerifyMonthly(
     data: DirectDebitPaymentData,
     options: { expectedQuotedMonthly?: string; petNames?: string[] } = {},
-  ): Promise<void> {
+  ): Promise<string[]> {
     const { monthlyPaymentDay, sandboxBank, billingDetails, bankAccount } =
       withIsolatedBillingEmail(data, this.testRunTag);
     const currencyPattern = priceRegex(this.brand.currencySymbol);
@@ -97,6 +97,8 @@ export class DirectDebitFlow {
       billingRequestFlowId: launchResult.billingRequestFlowId,
       policyNumbers: confirmationPolicies,
     });
+
+    return confirmationPolicies;
   }
 
   /**
@@ -108,7 +110,7 @@ export class DirectDebitFlow {
   async completeAndVerifyAnnual(
     data: DirectDebitPaymentData,
     options: { expectedQuotedMonthly?: string; petNames?: string[] } = {},
-  ): Promise<void> {
+  ): Promise<string[]> {
     const { billingDetails, bankAccount } = withIsolatedBillingEmail(data, this.testRunTag);
     const currencyPattern = priceRegex(this.brand.currencySymbol);
     const petNames = options.petNames ?? [];
@@ -175,5 +177,7 @@ export class DirectDebitFlow {
       billingRequestFlowId: launchResult.billingRequestFlowId,
       policyNumbers: confirmationPolicies,
     });
+
+    return confirmationPolicies;
   }
 }
